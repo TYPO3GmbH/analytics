@@ -21,6 +21,7 @@ use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use TYPO3\CMS\Core\Cache\Backend\TransientMemoryBackend;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
@@ -111,7 +112,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function getManagePlanUrlReturnsUrlFromApiResponse(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"checkoutUrl":"https://checkout.visitor-analytics.io/plan?token=jwt"}'));
 
         self::assertSame('https://checkout.visitor-analytics.io/plan?token=jwt', $this->subject->getManagePlanUrl($site));
@@ -120,7 +121,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function getManagePlanUrlReturnsNullWhenApiResponseHasNoUrl(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{}'));
 
         self::assertNull($this->subject->getManagePlanUrl($site));
@@ -129,7 +130,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function getManagePlanUrlReturnsNullWhenApiCallFails(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new \RuntimeException('connection refused'));
 
         self::assertNull($this->subject->getManagePlanUrl($site));
@@ -147,7 +148,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function getDashboardUrlReturnsUrlFromApiResponse(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"dashboardUrl":"https://dashboard.example.com?intpc_token=jwt"}'));
 
         self::assertSame('https://dashboard.example.com?intpc_token=jwt', $this->subject->getDashboardUrl($site));
@@ -156,7 +157,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function getDashboardUrlPassesWatcherFlagToApiClient(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"dashboardUrl":"https://dashboard.example.com?intpc_token=watcher-jwt"}'));
 
         $this->subject->getDashboardUrl($site, watcher: true);
@@ -175,7 +176,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function getDashboardUrlReturnsNullWhenApiCallFails(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new \RuntimeException('connection refused'));
 
         self::assertNull($this->subject->getDashboardUrl($site));
@@ -186,9 +187,9 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function syncSiteSettingsFromStatusPersistsTrackingCodeAndStatus(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active","maxPrivacyModeTrackingCode":"tc-abc"}'));
-        $this->siteSettingsFactory->method('loadLocalSettings')->willReturn(SiteDataSettings::tree(['websiteId' => 'w-123']));
+        $this->siteSettingsFactory->method('loadLocalSettings')->willReturn(SiteDataSettings::tree(['websiteId' => AnalyticsIds::WEBSITE_ID]));
 
         $this->siteSettingsService
             ->expects(self::once())
@@ -199,7 +200,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
                     $values = $settings['plugin']['tx_analytics']['settings'];
                     return $values['trackingCode'] === 'tc-abc'
                         && $values['status'] === 'active'
-                        && $values['websiteId'] === 'w-123';
+                        && $values['websiteId'] === AnalyticsIds::WEBSITE_ID;
                 })
             );
 
@@ -210,7 +211,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function syncSiteSettingsFromStatusSkipsWriteWhenValuesUnchanged(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456', ['trackingCode' => 'tc-abc', 'status' => 'active']);
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, ['trackingCode' => 'tc-abc', 'status' => 'active']);
         $this->mockHandler->append(new Response(200, [], '{"status":"active","maxPrivacyModeTrackingCode":"tc-abc"}'));
 
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
@@ -222,7 +223,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function syncSiteSettingsFromStatusSkipsWriteWhenApiResponseHasNoTrackingIdOrStatus(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"packageName":"Pro"}'));
 
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
@@ -234,7 +235,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function skipsApiCallOnCacheHit(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->cache->set('status_' . sha1('main'), ['status' => 'active', '_fetchedAt' => time()], [], 86400);
 
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
@@ -247,7 +248,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function syncSiteSettingsFromStatusLogsWarningWhenWriteSettingsThrows(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active","maxPrivacyModeTrackingCode":"tc-abc"}'));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->siteSettingsService
@@ -263,7 +264,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
     #[Test]
     public function syncSiteSettingsFromStatusLogsWarningWhenSettingsCouldNotBePersisted(): void
     {
-        $site = $this->buildSite('main', 'w-123', 'i-456');
+        $site = $this->buildSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active","maxPrivacyModeTrackingCode":"tc-abc"}'));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->writeGuard

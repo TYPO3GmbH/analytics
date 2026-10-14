@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Uid\Uuid;
 use T3G\Analytics\Dashboard\DashboardPeriods;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use T3G\Analytics\View\SparklineRenderer;
@@ -388,7 +389,7 @@ final readonly class PagePerformanceBarBuilder
         $websiteId = $this->siteDataStorage->getString($site, 'externalWebsiteId');
         $encryptedApiKey = $this->siteDataStorage->getString($site, 'apiKey');
 
-        if ($websiteId === '' || $encryptedApiKey === '') {
+        if (!Uuid::isValid($websiteId) || $encryptedApiKey === '') {
             return null;
         }
 

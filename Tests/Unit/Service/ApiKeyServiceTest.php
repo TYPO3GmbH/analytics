@@ -21,6 +21,7 @@ use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
@@ -99,7 +100,7 @@ final class ApiKeyServiceTest extends UnitTestCase
     {
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'pending']);
 
         self::assertCount(0, $this->httpHistory);
@@ -110,7 +111,7 @@ final class ApiKeyServiceTest extends UnitTestCase
     {
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite('', AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         self::assertCount(0, $this->httpHistory);
@@ -121,7 +122,7 @@ final class ApiKeyServiceTest extends UnitTestCase
     {
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('w-123', '', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, '', $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         self::assertCount(0, $this->httpHistory);
@@ -132,7 +133,7 @@ final class ApiKeyServiceTest extends UnitTestCase
     {
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('w-123', 'i-456', '');
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, '');
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         self::assertCount(0, $this->httpHistory);
@@ -143,7 +144,7 @@ final class ApiKeyServiceTest extends UnitTestCase
     {
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret, apiKeyId: 'existing-key-id');
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret, AnalyticsIds::OTHER_API_KEY_ID);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         self::assertCount(0, $this->httpHistory);
@@ -152,7 +153,7 @@ final class ApiKeyServiceTest extends UnitTestCase
     #[Test]
     public function provisionIfNeededCallsApiAndStoresEncryptedKey(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"new-key-uuid","apiKey":"new-api-key"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['apiKeyId' => AnalyticsIds::API_KEY_ID, 'apiKey' => 'new-api-key'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn(['existingKey' => 'keep-me']);
 
         $cipherService = $this->cipherService;
@@ -163,14 +164,14 @@ final class ApiKeyServiceTest extends UnitTestCase
                 self::anything(),
                 self::callback(static function (array $settings) use ($cipherService): bool {
                     $values = $settings['plugin']['tx_analytics']['settings'];
-                    return $values['apiKeyId'] === 'new-key-uuid'
+                    return $values['apiKeyId'] === AnalyticsIds::API_KEY_ID
                         && $values['apiKey'] !== ''
                         && $cipherService->decrypt($values['apiKey']) === 'new-api-key'
                         && $settings['existingKey'] === 'keep-me';
                 })
             );
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
     }
 
@@ -180,14 +181,14 @@ final class ApiKeyServiceTest extends UnitTestCase
         $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"k","apiKey":"v"}'));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         self::assertCount(1, $this->httpHistory);
         $request = $this->httpHistory[0]['request'];
         self::assertSame('POST', $request->getMethod());
-        self::assertStringContainsString('/api-keys/w-123', (string)$request->getUri());
-        self::assertStringStartsWith('HMAC i-456:', $request->getHeaderLine('Authorization'));
+        self::assertStringContainsString('/api-keys/' . AnalyticsIds::WEBSITE_ID, (string)$request->getUri());
+        self::assertStringStartsWith('HMAC ' . AnalyticsIds::INSTANCE_ID . ':', $request->getHeaderLine('Authorization'));
     }
 
     #[Test]
@@ -196,7 +197,7 @@ final class ApiKeyServiceTest extends UnitTestCase
         $this->mockHandler->append(new \RuntimeException('connection refused'));
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
     }
 
@@ -206,20 +207,20 @@ final class ApiKeyServiceTest extends UnitTestCase
         $this->mockHandler->append(new Response(200, [], '{}'));
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
     }
 
     #[Test]
     public function provisionIfNeededReturnsWhenWriteSettingsThrows(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"new-key-uuid","apiKey":"new-api-key"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['apiKeyId' => AnalyticsIds::API_KEY_ID, 'apiKey' => 'new-api-key'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->siteSettingsService
             ->method('writeSettings')
             ->willThrowException(new SiteConfigurationWriteException('disk full', 1590487411));
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         $this->expectNotToPerformAssertions();
@@ -228,13 +229,13 @@ final class ApiKeyServiceTest extends UnitTestCase
     #[Test]
     public function provisionIfNeededLogsErrorWhenApiKeyCouldNotBePersisted(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"new-key-uuid","apiKey":"new-api-key"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['apiKeyId' => AnalyticsIds::API_KEY_ID, 'apiKey' => 'new-api-key'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->writeGuard
             ->method('assertSettingsPersisted')
             ->willThrowException(new AnalyticsApiException('Credentials could not be written.', 0));
 
-        $site = $this->buildSite('w-123', 'i-456', $this->encryptedSecret);
+        $site = $this->buildSite(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, $this->encryptedSecret);
         $this->subject->provisionIfNeeded($site, ['status' => 'active']);
 
         // No exception thrown — the service returns silently and logs an error.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Uid\Uuid;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
@@ -81,7 +82,12 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         if ($newStatus !== '' && $newStatus !== $existingStatus) {
             $update['status'] = $newStatus;
         }
-        if ($newExternalWebsiteId !== '' && $newExternalWebsiteId !== $existingExternalWebsiteId) {
+        if ($newExternalWebsiteId !== '' && !Uuid::isValid($newExternalWebsiteId)) {
+            $this->logger->warning('syncSiteSettingsFromStatus: ignored invalid externalWebsiteId.', [
+                'siteIdentifier' => $site->getIdentifier(),
+                'externalWebsiteId' => $newExternalWebsiteId,
+            ]);
+        } elseif ($newExternalWebsiteId !== '' && $newExternalWebsiteId !== $existingExternalWebsiteId) {
             $update['externalWebsiteId'] = $newExternalWebsiteId;
         }
 

@@ -146,7 +146,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(['dashboardUrl' => $dashboardUrl])));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
 
@@ -170,7 +170,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(['checkoutUrl' => $managePlanUrl])));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
 
@@ -295,7 +295,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"key-uuid","apiKey":"key-value"}'));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
 
@@ -407,7 +407,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"key-uuid","apiKey":"key-value"}'));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
         $request = (new ServerRequest(new Uri('https://example.com/module/site/analytics'), 'POST'))
@@ -429,7 +429,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(['checkoutUrl' => $managePlanUrl])));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
         $request = $this->buildModuleRequest('GET', '/module/site/analytics/manage-plan')
