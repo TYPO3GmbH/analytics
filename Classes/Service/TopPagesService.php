@@ -166,12 +166,34 @@ final readonly class TopPagesService implements TopPagesServiceInterface
         $bestLength = 0;
         foreach ($site->getLanguages() as $siteLanguage) {
             $base = $this->absoluteLanguageBase($site, $siteLanguage);
-            if ($base !== '' && str_starts_with($normalizedUrl, $base) && strlen($base) > $bestLength) {
+            if ($base !== '' && $this->urlStartsWithBase($normalizedUrl, $base) && strlen($base) > $bestLength) {
                 $bestMatch = $siteLanguage;
                 $bestLength = strlen($base);
             }
         }
         return $bestMatch;
+    }
+
+    /**
+     * The scheme, host and port must be equal. The path of the base must end at a "/" in the path of the URL.
+     * Thus, "https://example.com/de" does not match "https://example.com/demo"
+     * and "https://example.com" does not match "https://example.com.example.org".
+     */
+    private function urlStartsWithBase(string $url, string $base): bool
+    {
+        $urlParts = parse_url($url);
+        $baseParts = parse_url($base);
+        if ($urlParts === false || $baseParts === false) {
+            return false;
+        }
+        foreach (['scheme', 'host', 'port'] as $part) {
+            if (($urlParts[$part] ?? null) !== ($baseParts[$part] ?? null)) {
+                return false;
+            }
+        }
+        $basePath = rtrim($baseParts['path'] ?? '', '/');
+        $urlPath = $urlParts['path'] ?? '';
+        return $basePath === '' || $urlPath === $basePath || str_starts_with($urlPath, $basePath . '/');
     }
 
     private function resolvePageArguments(Site $site, \TYPO3\CMS\Core\Site\Entity\SiteLanguage $language, string $url): ?PageArguments
