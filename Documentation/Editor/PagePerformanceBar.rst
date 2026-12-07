@@ -94,6 +94,8 @@ The bar also has these controls:
     For a page of an attached site, the link opens the dashboard of the
     active site. See :ref:`backend-module`. The bar shows the link only when
     you have access to the root page of the site whose dashboard opens.
+    The page filter applies to this visit only. The dashboard removes the
+    filters that you saved before.
 
 The bar loads asynchronously. A lightweight skeleton is shown immediately
 and current data is fetched via AJAX once the page has loaded. The bar is

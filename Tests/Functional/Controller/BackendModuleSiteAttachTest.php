@@ -1224,20 +1224,20 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
 
         self::assertStringStartsWith('https://dashboard.example.com/?intpc_token=test-token&', $dashboardUrl);
         self::assertStringEndsWith(
-            '&mainDashboardPageUrl=' . rawurlencode('://site-attached.example.com') . '&mainDashboardPageUrlMatch=contains&allWidgets=true',
+            '&mainDashboardPageUrl=' . rawurlencode('://site-attached.example.com') . '&mainDashboardPageUrlMatch=contains&allWidgets=true&resetFilters=true',
             $dashboardUrl
         );
     }
 
     #[Test]
-    public function dashboardWithAPageFilterMatchesTheExactPageUrl(): void
+    public function dashboardWithAPageFilterMatchesTheExactPageUrlForThisVisitOnly(): void
     {
         $this->setUpBackendUser(self::MANAGER);
 
         $dashboardUrl = $this->renderDashboardUrl(['siteIdentifier' => 'site-main', 'pageUrl' => 'https://site-main.example.com/about']);
 
         self::assertStringEndsWith(
-            '?intpc_token=test-token&mainDashboardPageUrl=' . rawurlencode('https://site-main.example.com/about') . '&mainDashboardPageUrlMatch=is&allWidgets=true',
+            '?intpc_token=test-token&mainDashboardPageUrl=' . rawurlencode('https://site-main.example.com/about') . '&mainDashboardPageUrlMatch=is&allWidgets=true&resetFilters=true',
             $dashboardUrl
         );
     }
