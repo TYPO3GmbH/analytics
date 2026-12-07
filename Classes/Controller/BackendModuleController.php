@@ -279,8 +279,9 @@ final readonly class BackendModuleController
                 }
                 $extra = $dateParams;
                 if ($pageUrl !== '') {
+                    // Without resetFilters, the dashboard keeps the page filter also for later visits.
                     $extra .= ($extra !== '' ? '&' : '') . 'mainDashboardPageUrl=' . rawurlencode($pageUrl)
-                        . '&mainDashboardPageUrlMatch=' . $pageUrlMatch . '&allWidgets=true';
+                        . '&mainDashboardPageUrlMatch=' . $pageUrlMatch . '&allWidgets=true&resetFilters=true';
                 }
                 if ($extra !== '') {
                     $url .= (str_contains($url, '?') ? '&' : '?') . $extra;

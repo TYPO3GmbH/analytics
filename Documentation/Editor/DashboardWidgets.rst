@@ -67,6 +67,8 @@ The :guilabel:`Show in Analytics` link of a widget works like this:
     page of the active site.
 -   For an attached site with languages on other domains, the widget shows
     no link. The link can filter the dashboard by one domain only.
+-   The filter of the link applies to this visit only. The dashboard removes
+    the filters that you saved before.
 -   The filter of the link does not control access. In the dashboard, you
     can remove the filter and see the data of all sites of the analytics.
 
