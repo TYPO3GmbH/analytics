@@ -25,6 +25,7 @@ use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\InstanceRegistrationService;
 use T3G\Analytics\Service\SiteDataNamespaceMigration;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataProvider;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteProvisioningLock;
@@ -400,6 +401,8 @@ final class MultiSiteAccessTest extends FunctionalTestCase
             new NullLogger(),
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->get(SiteFinder::class),
+            $this->get(InstanceRegistrationServiceInterface::class),
         );
         $this->statusService = $statusService;
 
@@ -433,6 +436,7 @@ final class MultiSiteAccessTest extends FunctionalTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
             $this->get(SiteProvisioningLock::class),
+            $this->get(SiteFinder::class),
         );
 
         return new BackendModuleController(
@@ -448,6 +452,7 @@ final class MultiSiteAccessTest extends FunctionalTestCase
             $this->createMock(LoggerInterface::class),
             $pageAccessChecker,
             new SiteDataNamespaceMigration($this->get(SiteDataStorageInterface::class), $this->get(SiteDataConfiguration::class), $this->get(SiteWriter::class)),
+            $this->get(SiteDataStorageInterface::class),
         );
     }
 

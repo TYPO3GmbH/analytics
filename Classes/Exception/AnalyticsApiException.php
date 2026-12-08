@@ -10,6 +10,7 @@ final class AnalyticsApiException extends \RuntimeException
         public readonly string $reason,
         int $code = 0,
         ?\Throwable $previous = null,
+        public readonly ?int $statusCode = null,
     ) {
         parent::__construct($reason, $code, $previous);
     }

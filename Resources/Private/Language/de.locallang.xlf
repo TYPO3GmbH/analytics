@@ -14,6 +14,102 @@
                 <source>Site not found.</source>
                 <target>Site nicht gefunden.</target>
             </trans-unit>
+            <trans-unit id="flash.attachFailed" resname="flash.attachFailed">
+                <source>The site could not be attached to the active site: %s</source>
+                <target>Die Site konnte nicht an die aktive Site angehängt werden: %s</target>
+            </trans-unit>
+            <trans-unit id="flash.siteNotAttachable" resname="flash.siteNotAttachable">
+                <source>Site "%s" cannot be attached. The site must have its own domain without a path. Register the site as a new site.</source>
+                <target>Die Site „%s“ kann nicht angehängt werden. Die Site braucht eine eigene Domain ohne Pfad. Registrieren Sie die Site als neue Site.</target>
+            </trans-unit>
+            <trans-unit id="flash.success.attached" resname="flash.success.attached">
+                <source>Site "%s" is now attached to site "%s".</source>
+                <target>Die Site „%s“ ist jetzt an die Site „%s“ angehängt.</target>
+            </trans-unit>
+            <trans-unit id="label.attachedTo" resname="label.attachedTo">
+                <source>Attached to</source>
+                <target>Angehängt an</target>
+            </trans-unit>
+            <trans-unit id="label.hiddenActiveSite" resname="label.hiddenActiveSite">
+                <source>An active site that you cannot access</source>
+                <target>Eine aktive Site, auf die Sie keinen Zugriff haben</target>
+            </trans-unit>
+            <trans-unit id="badge.attached" resname="badge.attached">
+                <source>Attached</source>
+                <target>Angehängt</target>
+            </trans-unit>
+            <trans-unit id="flash.success.attached.title" resname="flash.success.attached.title">
+                <source>Site attached</source>
+                <target>Site angehängt</target>
+            </trans-unit>
+            <trans-unit id="badge.status.active" resname="badge.status.active">
+                <source>Active</source>
+                <target>Aktiv</target>
+            </trans-unit>
+            <trans-unit id="badge.status.pending" resname="badge.status.pending">
+                <source>Pending</source>
+                <target>Ausstehend</target>
+            </trans-unit>
+            <trans-unit id="badge.status.inactive" resname="badge.status.inactive">
+                <source>Inactive</source>
+                <target>Inaktiv</target>
+            </trans-unit>
+            <trans-unit id="badge.status.cancelled" resname="badge.status.cancelled">
+                <source>Cancelled</source>
+                <target>Gekündigt</target>
+            </trans-unit>
+            <trans-unit id="flash.siteAttached" resname="flash.siteAttached">
+                <source>Site "%s" is attached to site "%s". Open the dashboard and the plan of that site.</source>
+                <target>Die Site „%s“ ist an die Site „%s“ angehängt. Öffnen Sie das Dashboard und den Plan dieser Site.</target>
+            </trans-unit>
+            <trans-unit id="flash.siteAttachedToHiddenSite" resname="flash.siteAttachedToHiddenSite">
+                <source>Site "%s" is attached to an active site. The site has no dashboard and no plan of its own.</source>
+                <target>Die Site „%s“ ist an eine aktive Site angehängt. Die Site hat kein eigenes Dashboard und keinen eigenen Plan.</target>
+            </trans-unit>
+            <trans-unit id="flash.detachFailed" resname="flash.detachFailed">
+                <source>The site could not be detached: %s</source>
+                <target>Die Site konnte nicht gelöst werden: %s</target>
+            </trans-unit>
+            <trans-unit id="flash.attachAgainFailed" resname="flash.attachAgainFailed">
+                <source>The status is up to date. These attached sites have a different website than the active site, and the module could not attach them again: %s. Details are in the TYPO3 log.</source>
+                <target>Der Status ist aktuell. Diese angehängten Sites haben eine andere Website als die aktive Site, und das Modul konnte sie nicht neu anhängen: %s. Details finden Sie im TYPO3-Log.</target>
+            </trans-unit>
+            <trans-unit id="flash.success.detached.title" resname="flash.success.detached.title">
+                <source>Site detached</source>
+                <target>Site gelöst</target>
+            </trans-unit>
+            <trans-unit id="flash.success.detached" resname="flash.success.detached">
+                <source>Site "%s" is no longer attached to an active site.</source>
+                <target>Die Site „%s“ ist nicht mehr an eine aktive Site angehängt.</target>
+            </trans-unit>
+            <trans-unit id="button.detach" resname="button.detach">
+                <source>Detach</source>
+                <target>Lösen</target>
+            </trans-unit>
+            <trans-unit id="button.cancel" resname="button.cancel">
+                <source>Cancel</source>
+                <target>Abbrechen</target>
+            </trans-unit>
+            <trans-unit id="modal.detach.title" resname="modal.detach.title">
+                <source>Detach "%s"?</source>
+                <target>„%s“ lösen?</target>
+            </trans-unit>
+            <trans-unit id="modal.detach.message" resname="modal.detach.message">
+                <source>The site stops tracking. The module removes the domains of the site from the whitelisted domains of site "%s". You can register the site or attach it to an active site again later.</source>
+                <target>Die Site erfasst keine Daten mehr. Das Modul entfernt die Domains der Site aus den freigegebenen Domains der Site „%s“. Sie können die Site später neu registrieren oder wieder an eine aktive Site anhängen.</target>
+            </trans-unit>
+            <trans-unit id="modal.detach.messageHiddenActiveSite" resname="modal.detach.messageHiddenActiveSite">
+                <source>The site stops tracking. The module removes the domains of the site from the whitelisted domains of its active site. You can register the site or attach it to an active site again later.</source>
+                <target>Die Site erfasst keine Daten mehr. Das Modul entfernt die Domains der Site aus den freigegebenen Domains ihrer aktiven Site. Sie können die Site später neu registrieren oder wieder an eine aktive Site anhängen.</target>
+            </trans-unit>
+            <trans-unit id="modal.attach.title" resname="modal.attach.title">
+                <source>Attach "%1$s" to site "%2$s"?</source>
+                <target>„%1$s“ an die Site „%2$s“ anhängen?</target>
+            </trans-unit>
+            <trans-unit id="modal.attach.message" resname="modal.attach.message">
+                <source>Site "%1$s" sends its data to the analytics of site "%2$s". You cannot move this data to separate analytics later. You can detach the site again. The data from before the detach stays in the analytics of site "%2$s".</source>
+                <target>Die Site „%1$s“ erfasst ihre Daten ab jetzt in der Analytics der Site „%2$s“. Diese Daten können später nicht in eine eigene Analytics übernommen werden. Sie können die Site wieder lösen. Die bis dahin erfassten Daten bleiben aber bei der Site „%2$s“.</target>
+            </trans-unit>
             <trans-unit id="flash.registrationFailed" resname="flash.registrationFailed">
                 <source>Registration failed: %s</source>
                 <target>Registrierung fehlgeschlagen: %s</target>
@@ -112,7 +208,7 @@
             </trans-unit>
             <trans-unit id="label.websiteId" resname="label.websiteId">
                 <source>Website ID</source>
-                <target>Website ID</target>
+                <target>Website-ID</target>
             </trans-unit>
             <trans-unit id="label.status" resname="label.status">
                 <source>Status</source>
@@ -135,19 +231,19 @@
                 <target>Gültig bis</target>
             </trans-unit>
             <trans-unit id="label.resetsAt" resname="label.resetsAt">
-                <source>resets at</source>
+                <source>Resets at</source>
                 <target>Reset am</target>
             </trans-unit>
             <trans-unit id="badge.exhausted" resname="badge.exhausted">
-                <source>exhausted</source>
-                <target>erschöpft</target>
+                <source>Exhausted</source>
+                <target>Erschöpft</target>
             </trans-unit>
             <trans-unit id="badge.lowCredits" resname="badge.lowCredits">
-                <source>low credits</source>
-                <target>wenig Credits</target>
+                <source>Low credits</source>
+                <target>Wenig Credits</target>
             </trans-unit>
             <trans-unit id="label.plans.heading" resname="label.plans.heading">
-                <source>Our Plans</source>
+                <source>Our plans</source>
                 <target>Unsere Pläne</target>
             </trans-unit>
             <trans-unit id="label.plans.hide" resname="label.plans.hide">
@@ -167,7 +263,7 @@
                 <target>Kostenlos</target>
             </trans-unit>
             <trans-unit id="label.availablePlans" resname="label.availablePlans">
-                <source>Available Plans</source>
+                <source>Available plans</source>
                 <target>Verfügbare Pläne</target>
             </trans-unit>
             <trans-unit id="label.plans.monthly" resname="label.plans.monthly">
@@ -211,7 +307,7 @@
                 <target>Kontakt aufnehmen</target>
             </trans-unit>
             <trans-unit id="label.plans.custom.emailSubject" resname="label.plans.custom.emailSubject">
-                <source>Custom Plan Inquiry</source>
+                <source>Custom plan inquiry</source>
                 <target>Anfrage Custom Plan</target>
             </trans-unit>
             <trans-unit id="label.plans.custom.credits" resname="label.plans.custom.credits">
@@ -235,7 +331,7 @@
                 <target>Dashboard</target>
             </trans-unit>
             <trans-unit id="button.managePlan" resname="button.managePlan">
-                <source>Manage Plan</source>
+                <source>Manage plan</source>
                 <target>Plan verwalten</target>
             </trans-unit>
             <trans-unit id="button.subscribePlan" resname="button.subscribePlan">
@@ -253,6 +349,34 @@
             <trans-unit id="placeholder.registrationEmail" resname="placeholder.registrationEmail">
                 <source>Email address for registration</source>
                 <target>E-Mail-Adresse für Registrierung</target>
+            </trans-unit>
+            <trans-unit id="label.registrationMode" resname="label.registrationMode">
+                <source>What would you like to do with this site?</source>
+                <target>Was möchten Sie mit dieser Site tun?</target>
+            </trans-unit>
+            <trans-unit id="label.registerNewSite" resname="label.registerNewSite">
+                <source>Register as a new site</source>
+                <target>Als neue Site registrieren</target>
+            </trans-unit>
+            <trans-unit id="label.attachToSite" resname="label.attachToSite">
+                <source>Attach to an active site</source>
+                <target>An eine aktive Site anhängen</target>
+            </trans-unit>
+            <trans-unit id="label.siteNotAttachable" resname="label.siteNotAttachable">
+                <source>You cannot attach this site to an active site. The site must have its own domain without a path, for example https://shop.example.com/. Register the site as a new site with its own tracking code.</source>
+                <target>Sie können diese Site nicht an eine aktive Site anhängen. Die Site braucht eine eigene Domain ohne Pfad, zum Beispiel https://shop.example.com/. Registrieren Sie die Site als neue Site mit eigenem Tracking-Code.</target>
+            </trans-unit>
+            <trans-unit id="label.attachTarget" resname="label.attachTarget">
+                <source>Active site</source>
+                <target>Aktive Site</target>
+            </trans-unit>
+            <trans-unit id="placeholder.attachTarget" resname="placeholder.attachTarget">
+                <source>Select an active site</source>
+                <target>Aktive Site auswählen</target>
+            </trans-unit>
+            <trans-unit id="button.attach" resname="button.attach">
+                <source>Attach</source>
+                <target>Anhängen</target>
             </trans-unit>
             <trans-unit id="button.refresh" resname="button.refresh">
                 <source>Refresh</source>

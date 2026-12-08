@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Service;
 
+use GuzzleHttp\Exception\BadResponseException;
 use Symfony\Component\Uid\UuidV4;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Exception\AnalyticsApiException;
@@ -191,6 +192,63 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
     {
         if (!UuidV4::isValid($websiteId) || !UuidV4::isValid($instanceId)) {
             throw new AnalyticsApiException('The websiteId or the instanceId is not a valid UUIDv4.', 1796738166);
+        }
+    }
+
+    /**
+     * @return list<string>
+     * @throws AnalyticsApiException
+     */
+    public function addWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $domain): array
+    {
+        $this->assertValidIds($websiteId, $instanceId);
+        $encodedId = rawurlencode($websiteId);
+        $path = '/api/website/' . $encodedId . '/whitelisted-domains';
+        // The HMAC signature covers the body, so the request sends exactly this string.
+        $body = json_encode(['domain' => $domain], JSON_THROW_ON_ERROR);
+        try {
+            $response = $this->requestFactory->request(
+                $this->apiConfiguration->getBaseUrl() . '/website/' . $encodedId . '/whitelisted-domains',
+                'POST',
+                array_merge($this->apiConfiguration->getRequestOptions(), [
+                    'headers' => array_merge(
+                        $this->hmacSigner->buildHeaders('POST', $path, $instanceId, $instanceSecret, $body),
+                        ['Content-Type' => 'application/json', 'Accept' => 'application/json']
+                    ),
+                    'body' => $body,
+                ])
+            );
+            /** @var array<string, mixed> $data */
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $domains = is_array($data['domains'] ?? null) ? $data['domains'] : [];
+            return array_values(array_map('strval', array_filter($domains, 'is_string')));
+        } catch (AnalyticsApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
+        }
+    }
+
+    /**
+     * @throws AnalyticsApiException
+     */
+    public function removeWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $host): void
+    {
+        $this->assertValidIds($websiteId, $instanceId);
+        $suffix = '/website/' . rawurlencode($websiteId) . '/whitelisted-domains/' . rawurlencode($host);
+        try {
+            $this->requestFactory->request(
+                $this->apiConfiguration->getBaseUrl() . $suffix,
+                'DELETE',
+                array_merge($this->apiConfiguration->getRequestOptions(), [
+                    'headers' => $this->hmacSigner->buildHeaders('DELETE', '/api' . $suffix, $instanceId, $instanceSecret),
+                ])
+            );
+        } catch (AnalyticsApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            $statusCode = $e instanceof BadResponseException ? $e->getResponse()->getStatusCode() : null;
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e, $statusCode);
         }
     }
 }

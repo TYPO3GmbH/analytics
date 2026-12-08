@@ -10,6 +10,7 @@ use T3G\Analytics\Exception\AnalyticsApiException;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
 use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Site\SiteFinder;
 
 readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
 {
@@ -23,6 +24,8 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         private LoggerInterface $logger,
         private SiteDataStorageInterface $siteDataStorage,
         private SiteSettingsWriteVerifierInterface $writeGuard,
+        private SiteFinder $siteFinder,
+        private InstanceRegistrationServiceInterface $instanceRegistrationService,
     ) {
     }
 
@@ -63,9 +66,73 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
      * Persists trackingCode and status from a status API response to the site data.
      * Must be called explicitly after a successful status fetch — not on every read.
      *
+     * The attached sites of an active site get the same values, because they track with its tracking code.
+     * An attached site with a different website than the active site keeps its values. See attachAgainWithOtherWebsite().
+     *
      * @param array<string, mixed> $data
      */
     public function syncSiteSettingsFromStatus(Site $site, array $data): void
+    {
+        $this->writeSettingsFromStatus($site, $data);
+        $websiteId = $this->siteDataStorage->getString($site, 'websiteId');
+        foreach ($this->findAttachedSites($site) as $attachedSite) {
+            if ($this->siteDataStorage->getString($attachedSite, 'websiteId') !== $websiteId) {
+                $this->logger->warning(
+                    'syncSiteSettingsFromStatus: the attached site has a different website than the active site. The status refresh of the active site attaches the site again.',
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $site->getIdentifier()]
+                );
+                continue;
+            }
+            $this->writeSettingsFromStatus($attachedSite, $data);
+        }
+    }
+
+    /**
+     * Detaches each attached site with a different website than the active site and attaches it again.
+     * Only the status refresh calls this method, because it changes the whitelisted domains.
+     *
+     * @return list<string> the identifiers of the sites that the method could not attach again
+     */
+    public function attachAgainWithOtherWebsite(Site $activeSite): array
+    {
+        $websiteId = $this->siteDataStorage->getString($activeSite, 'websiteId');
+        $failed = [];
+        foreach ($this->findAttachedSites($activeSite) as $attachedSite) {
+            if ($this->siteDataStorage->getString($attachedSite, 'websiteId') === $websiteId) {
+                continue;
+            }
+            try {
+                $this->instanceRegistrationService->detach($attachedSite);
+                $this->instanceRegistrationService->attach($attachedSite, $activeSite);
+            } catch (AnalyticsApiException $e) {
+                $this->logger->error(
+                    'attachAgainWithOtherWebsite: the attached site has a different website than the active site. Detach and attach failed.',
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->reason]
+                );
+                $failed[] = $attachedSite->getIdentifier();
+            }
+        }
+        return $failed;
+    }
+
+    /**
+     * @return list<Site>
+     */
+    private function findAttachedSites(Site $activeSite): array
+    {
+        if ($this->siteDataStorage->getString($activeSite, 'attachedTo') !== '') {
+            return [];
+        }
+        return array_values(array_filter(
+            $this->siteFinder->getAllSites(),
+            fn (Site $site): bool => $this->siteDataStorage->getString($site, 'attachedTo') === $activeSite->getIdentifier()
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function writeSettingsFromStatus(Site $site, array $data): void
     {
         $trackingCode = (string)($data['maxPrivacyModeTrackingCode'] ?? '');
         $newStatus = (string)($data['status'] ?? '');
