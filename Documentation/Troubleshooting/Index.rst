@@ -32,6 +32,11 @@ registered. If it is missing:
     A ``pending`` or ``cancelled`` status means tracking is not yet live.
 *   Make sure that caching layers (reverse proxy, CDN) are not serving a stale page
     that was cached before the site was registered.
+*   Flush the TYPO3 page cache.
+*   Look in the TYPO3 log for the warning "The tracking code does not contain
+    exactly one script element without attributes."
+*   If the site has a Content-Security-Policy, see
+    :ref:`configuration-content-security-policy`.
 
 
 Registration fails or returns an error

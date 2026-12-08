@@ -18,9 +18,6 @@ services:
   T3G\Analytics\Service\SiteDataStorageInterface:
     alias: T3G\Analytics\Service\SiteDataStorage
 
-  T3G\Analytics\Middleware\TrackingCodeMiddleware:
-    public: true
-
   T3G\Analytics\Service\TopPagesServiceInterface:
     alias: T3G\Analytics\Service\TopPagesService
 
@@ -163,6 +160,14 @@ services:
     tags:
       - name: event.listener
         identifier: 'analytics/page-performance-bar'
+
+  T3G\Analytics\EventListener\TrackingCodeListener:
+    tags:
+      - name: event.listener
+        identifier: 'analytics/tracking-code'
+
+  T3G\Analytics\Cache\TrackingCodePageCacheInterface:
+    alias: T3G\Analytics\Cache\TrackingCodePageCache
 
   dashboard.widget.analyticsSitePerformance:
     class: T3G\Analytics\Dashboard\Widget\SitePerformanceWidget
