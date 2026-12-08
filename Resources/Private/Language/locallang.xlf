@@ -260,9 +260,6 @@
             <trans-unit id="pagePerformance.tooltip.description.continuationRate" resname="pagePerformance.tooltip.description.continuationRate">
                 <source>The percentage of visitors who continued browsing after viewing this page. Calculated as 100% minus the bounce rate.</source>
             </trans-unit>
-            <trans-unit id="dashboardWidget.group.analytics" resname="dashboardWidget.group.analytics">
-                <source>Analytics</source>
-            </trans-unit>
             <trans-unit id="dashboardWidget.topPages.title" resname="dashboardWidget.topPages.title">
                 <source>Analytics: Top pages</source>
             </trans-unit>
@@ -295,9 +292,6 @@
             </trans-unit>
             <trans-unit id="dashboardWidget.topPages.openInPageModule" resname="dashboardWidget.topPages.openInPageModule">
                 <source>Open in page module</source>
-            </trans-unit>
-            <trans-unit id="dashboardWidget.group.analytics" resname="dashboardWidget.group.analytics">
-                <source>Analytics</source>
             </trans-unit>
             <trans-unit id="dashboardWidget.sitePerformance.title" resname="dashboardWidget.sitePerformance.title">
                 <source>Analytics: Site performance</source>
@@ -356,9 +350,6 @@
             <trans-unit id="dashboardWidget.sitePerformance.description.avg-duration" resname="dashboardWidget.sitePerformance.description.avg-duration">
                 <source>How long visitors view a page of this site on average.</source>
             </trans-unit>
-            <trans-unit id="dashboardWidget.group.analytics" resname="dashboardWidget.group.analytics">
-                <source>TYPO3 Analytics</source>
-            </trans-unit>
             <trans-unit id="dashboardWidget.trafficGraph.title" resname="dashboardWidget.trafficGraph.title">
                 <source>Analytics: Traffic Graph</source>
             </trans-unit>
@@ -414,7 +405,7 @@
                 <source>Analytics Manager (full access: registration, status, plan management)</source>
             </trans-unit>
             <trans-unit id="flash.accessDenied" resname="flash.accessDenied">
-                <source>Access denied. You do not have the Analytics Manager permission.</source>
+                <source>Access denied. You do not have Analytics Manager permissions.</source>
             </trans-unit>
             <trans-unit id="flash.legacySiteData.title" resname="flash.legacySiteData.title">
                 <source>Run the upgrade wizard</source>
