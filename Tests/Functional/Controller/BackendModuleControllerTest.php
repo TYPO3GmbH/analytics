@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Yaml\Yaml;
 use T3G\Analytics\Backend\ModuleConfigurator;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
@@ -24,10 +25,13 @@ use T3G\Analytics\Service\BackendPageAccessCheckerInterface;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\InstanceRegistrationService;
+use T3G\Analytics\Service\SiteDataNamespaceMigration;
 use T3G\Analytics\Service\SiteDataProvider;
 use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteDataStorageInterface;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
+use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use T3G\Analytics\Tests\Functional\Fixtures\WidgetAccessUsers;
 use TYPO3\CMS\Backend\Routing\Route;
@@ -37,6 +41,8 @@ use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Configuration\SiteWriter;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\Client\GuzzleClientFactory;
@@ -47,7 +53,6 @@ use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Messaging\FlashMessageService;
-use TYPO3\CMS\Core\Settings\Settings;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\Entity\SiteSettings;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -109,6 +114,27 @@ final class BackendModuleControllerTest extends FunctionalTestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertStringContainsString('text/html', $response->getHeaderLine('Content-Type'));
+    }
+
+    #[Test]
+    public function indexActionRemindsTheUserToRunTheUpgradeWizardForASiteWithValuesOnTheTopLevel(): void
+    {
+        $this->writeSite('legacy', "status: inactive\n");
+        $this->writeSite('current', Yaml::dump(SiteDataSettings::tree(['status' => 'inactive']), 99, 2));
+
+        $body = (string)$this->buildController()->indexAction($this->buildModuleRequest('GET', '/module/site/analytics'))->getBody();
+
+        self::assertStringContainsString('These sites store the analytics data in an old format or in settings.yaml instead of the separate file: legacy.', $body);
+    }
+
+    #[Test]
+    public function indexActionDoesNotShowTheUpgradeWizardMessageWithoutValuesOnTheTopLevel(): void
+    {
+        $this->writeSite('current', Yaml::dump(SiteDataSettings::tree(['status' => 'inactive']), 99, 2));
+
+        $body = (string)$this->buildController()->indexAction($this->buildModuleRequest('GET', '/module/site/analytics'))->getBody();
+
+        self::assertStringNotContainsString('old format', $body);
     }
 
     /** dashboardAction – happy path */
@@ -452,6 +478,18 @@ final class BackendModuleControllerTest extends FunctionalTestCase
 
     /** Helpers */
 
+    private function writeSite(string $identifier, string $settingsYaml): void
+    {
+        $this->get(SiteWriter::class)->write($identifier, [
+            'rootPageId' => 1,
+            'base' => 'https://' . $identifier . '.example.com/',
+            'languages' => [
+                ['languageId' => 0, 'title' => 'English', 'locale' => 'en_US.UTF-8', 'base' => '/', 'enabled' => true],
+            ],
+        ]);
+        file_put_contents(Environment::getConfigPath() . '/sites/' . $identifier . '/settings.yaml', $settingsYaml);
+    }
+
     private function buildController(
         ?SiteFinder $siteFinder = null,
     ): BackendModuleController {
@@ -521,6 +559,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $siteDataProvider,
             $this->createMock(LoggerInterface::class),
             $pageAccessChecker,
+            new SiteDataNamespaceMigration($this->get(SiteDataStorageInterface::class), $this->get(SiteDataConfiguration::class), $this->get(SiteWriter::class)),
         );
     }
 
@@ -579,11 +618,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
     {
         $encryptedSecret = (new CipherService())->encrypt('test-instance-secret');
 
-        $siteSettings = new SiteSettings(
-            new Settings([]),
-            ['websiteId' => $websiteId, 'instanceId' => $instanceId, 'instanceSecret' => $encryptedSecret],
-            []
-        );
+        $siteSettings = new SiteSettings(SiteDataSettings::settings(['websiteId' => $websiteId, 'instanceId' => $instanceId, 'instanceSecret' => $encryptedSecret]), [], []);
 
         $site = $this->createMock(Site::class);
         $site->method('getIdentifier')->willReturn($identifier);
@@ -601,7 +636,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $site->method('getBase')->willReturn(new Uri('https://example.com'));
         $site->method('getConfiguration')->willReturn(['websiteTitle' => 'Example']);
         $site->method('getRootPageId')->willReturn(1);
-        $site->method('getSettings')->willReturn(new SiteSettings(new Settings([]), [], []));
+        $site->method('getSettings')->willReturn(new SiteSettings(SiteDataSettings::settings([]), [], []));
         return $site;
     }
 }
