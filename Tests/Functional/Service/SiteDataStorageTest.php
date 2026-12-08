@@ -9,6 +9,7 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Yaml\Yaml;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -118,6 +119,16 @@ final class SiteDataStorageTest extends FunctionalTestCase
         self::assertSame($settingsYaml, file_get_contents($this->settingsFileName));
         self::assertSame(SiteDataSettings::tree(self::EXISTING_VALUES + ['apiKeyId' => 'key-1', 'apiKey' => 'encrypted-api-key']), $this->readDataFile());
         self::assertSame($this->dataLocation('main.yaml'), $subject->getLocation($this->site()));
+    }
+
+    #[Test]
+    public function withSeparateFileTheFirstWriteKeepsTheWrittenValueAndNotTheCopiedValue(): void
+    {
+        $subject = $this->buildSubject(self::DATA_PATH);
+
+        $subject->write($this->site(), ['status' => 'inactive', 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+
+        self::assertEquals(SiteDataSettings::tree(['websiteId' => AnalyticsIds::OTHER_WEBSITE_ID, 'status' => 'inactive'] + self::EXISTING_VALUES), $this->readDataFile());
     }
 
     #[Test]

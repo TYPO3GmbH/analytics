@@ -28,6 +28,7 @@ use T3G\Analytics\Service\InstanceRegistrationService;
 use T3G\Analytics\Service\SiteDataNamespaceMigration;
 use T3G\Analytics\Service\SiteDataProvider;
 use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
 use T3G\Analytics\Service\SiteDataStorageInterface;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
@@ -537,6 +538,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
+            $this->get(SiteProvisioningLock::class),
         );
 
         $apiKeyService = new ApiKeyService(
@@ -545,6 +547,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
+            $this->get(SiteProvisioningLock::class),
         );
 
         return new BackendModuleController(

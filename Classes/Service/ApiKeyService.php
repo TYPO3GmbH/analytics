@@ -6,7 +6,9 @@ namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
 use T3G\Analytics\Exception\AnalyticsApiException;
+use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
+use TYPO3\CMS\Core\Locking\Exception as LockingException;
 use TYPO3\CMS\Core\Site\Entity\Site;
 
 readonly class ApiKeyService implements ApiKeyServiceInterface
@@ -17,6 +19,7 @@ readonly class ApiKeyService implements ApiKeyServiceInterface
         private SiteDataStorageInterface $siteDataStorage,
         private SiteSettingsWriteVerifierInterface $writeGuard,
         private LoggerInterface $logger,
+        private SiteProvisioningLock $provisioningLock,
     ) {
     }
 
@@ -53,6 +56,28 @@ readonly class ApiKeyService implements ApiKeyServiceInterface
             ]);
             return;
         }
+
+        try {
+            $this->provisioningLock->run($siteIdentifier, function () use ($site, $websiteId, $instanceId, $instanceSecret): void {
+                // Read the disk: another request can have created a key after this request loaded the site.
+                if (($this->siteDataStorage->loadPersisted($site)['apiKeyId'] ?? '') !== '') {
+                    return;
+                }
+                $this->createAndStoreApiKey($site, $websiteId, $instanceId, $instanceSecret);
+            });
+        } catch (SiteProvisioningLockedException) {
+            $this->logger->info('ApiKeyService: skipped, another request creates the API key.', ['siteIdentifier' => $siteIdentifier]);
+        } catch (LockingException $e) {
+            $this->logger->error('ApiKeyService: the lock is not available. Check the locking configuration and the file system permissions of var/lock.', [
+                'siteIdentifier' => $siteIdentifier,
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    private function createAndStoreApiKey(Site $site, string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): void
+    {
+        $siteIdentifier = $site->getIdentifier();
 
         try {
             $result = $this->apiClient->createApiKey($websiteId, $instanceId, $instanceSecret);

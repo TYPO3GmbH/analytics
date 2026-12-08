@@ -11,10 +11,12 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\RequestInterface;
 use T3G\Analytics\Exception\AnalyticsApiException;
+use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
 use T3G\Analytics\Service\CipherServiceInterface;
 use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataStorageInterface;
 use Symfony\Component\Yaml\Yaml;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Core\Configuration\SiteWriter;
@@ -124,16 +126,21 @@ final class InstanceRegistrationWithReadOnlyStorageTest extends FunctionalTestCa
     }
 
     #[Test]
-    public function withSeparateFileTheValuesInTheSettingsYamlDoNotOverrideTheRegistration(): void
+    public function withSeparateFileTheRegistrationRejectsASiteWithAWebsiteIdInTheSettingsYaml(): void
     {
         $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['analytics']['siteDataPath'] = self::DATA_PATH;
         $this->appendRegistrationResponse();
         // For example, the values from the time before the installation set siteDataPath.
-        file_put_contents($this->settingsYamlFileName(), Yaml::dump(SiteDataSettings::tree(['websiteId' => 'old-website-id']), 99, 2));
+        file_put_contents($this->settingsYamlFileName(), Yaml::dump(SiteDataSettings::tree(['websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]), 99, 2));
 
-        $this->get(InstanceRegistrationServiceInterface::class)->register($this->site(), 'admin@example.com');
+        try {
+            $this->get(InstanceRegistrationServiceInterface::class)->register($this->site(), 'admin@example.com');
+            self::fail('SiteAlreadyRegisteredException expected');
+        } catch (SiteAlreadyRegisteredException) {
+        }
 
-        self::assertSame(self::WEBSITE_ID, $this->get(SiteDataStorageInterface::class)->getString($this->site(), 'websiteId'));
+        self::assertCount(0, $this->httpHistory, 'The extension must not register the site a second time');
+        self::assertSame(AnalyticsIds::OTHER_WEBSITE_ID, $this->get(SiteDataStorageInterface::class)->loadPersisted($this->site())['websiteId']);
     }
 
     private function appendRegistrationResponse(): void
