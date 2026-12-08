@@ -67,7 +67,9 @@ async function loadMetrics(widget) {
       metricsContainer.innerHTML = data.html;
       const link = widget.closest('.widget-content')?.querySelector('.widget-content-footer a');
       if (link instanceof HTMLAnchorElement && typeof data.showAllUrl === 'string') {
+        // The link is empty without access to the dashboard or for an attached site with more than one domain.
         link.href = data.showAllUrl || '#';
+        link.hidden = data.showAllUrl === '';
       }
     }
   } catch {

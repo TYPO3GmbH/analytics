@@ -14,6 +14,7 @@ use Psr\Log\NullLogger;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\AnalyticsDataClient;
+use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Service\ApiExceptionExtractor;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\MetricFormatter;
@@ -23,7 +24,6 @@ use T3G\Analytics\Service\TrendNote;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\View\SparklineRenderer;
-use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
@@ -87,7 +87,7 @@ final class PagePerformanceBarBuilderTest extends UnitTestCase
         return new PagePerformanceBarBuilder(
             new SparklineRenderer(),
             $siteFinder,
-            $this->createMock(UriBuilder::class),
+            $this->createMock(DashboardLinkBuilderInterface::class),
             $this->buildAnalyticsClient(),
             new CipherService(),
             $this->createMock(LoggerInterface::class),

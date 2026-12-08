@@ -35,24 +35,55 @@ final class AnalyticsSiteProviderTest extends FunctionalTestCase
         ],
     ];
 
+    /** @var array<string, string> */
+    private array $credentials = [];
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->importCSVDataSet(__DIR__ . '/Fixtures/analytics_site_provider.csv');
         $this->setUpBackendUser(self::EDITOR);
+        $this->credentials = [
+            'externalWebsiteId' => AnalyticsIds::EXTERNAL_WEBSITE_ID,
+            'apiKey' => (new CipherService())->encrypt(self::API_KEY),
+        ];
+    }
+
+    /** siteOptions */
+
+    #[Test]
+    public function siteOptionsListsSitesWithCredentials(): void
+    {
+        $this->writeSite('main', 1, 'https://example.com/', settings: $this->credentials, websiteTitle: 'Main');
+        $this->writeSite('unregistered', 2, 'https://unregistered.example.com/');
+
+        self::assertSame(['main' => 'Main (main)'], $this->subject()->siteOptions());
     }
 
     #[Test]
-    public function resolveAnalyticsSiteReturnsTheCredentialsForAValidExternalWebsiteId(): void
+    public function siteOptionsListsSitesAttachedToAnActiveSite(): void
     {
-        $this->writeSite(AnalyticsIds::EXTERNAL_WEBSITE_ID);
+        $this->writeSite('main', 1, 'https://example.com/', settings: $this->credentials, websiteTitle: 'Main');
+        $this->writeSite('second', 2, 'https://second.example.com/', settings: [...$this->credentials, 'attachedTo' => 'main'], websiteTitle: 'Second');
 
-        $result = $this->get(AnalyticsSiteProviderInterface::class)->resolveAnalyticsSite('main');
+        self::assertSame(['main' => 'Main (main)', 'second' => 'Second (second)'], $this->subject()->siteOptions());
+    }
+
+    /** resolveAnalyticsSite */
+
+    #[Test]
+    public function resolveAnalyticsSiteReturnsTheCredentialsWithoutPageUrlFilterForASiteWithoutAttachedSites(): void
+    {
+        $this->writeSite('main', 1, 'https://example.com/', settings: $this->credentials);
+
+        $result = $this->subject()->resolveAnalyticsSite('main');
 
         self::assertNotNull($result);
+        self::assertSame('main', $result['site']->getIdentifier());
         self::assertSame(AnalyticsIds::EXTERNAL_WEBSITE_ID, $result['websiteId']);
         self::assertSame(self::API_KEY, $result['apiKey']);
+        self::assertSame([], $result['pageUrlFilter']);
     }
 
     public static function invalidExternalWebsiteIdDataProvider(): \Generator
@@ -66,25 +97,87 @@ final class AnalyticsSiteProviderTest extends FunctionalTestCase
     #[DataProvider('invalidExternalWebsiteIdDataProvider')]
     public function resolveAnalyticsSiteIgnoresAStoredExternalWebsiteIdThatIsNoUuid(string $externalWebsiteId): void
     {
-        $this->writeSite($externalWebsiteId);
+        $this->writeSite('main', 1, 'https://example.com/', settings: [...$this->credentials, 'externalWebsiteId' => $externalWebsiteId]);
 
-        self::assertNull($this->get(AnalyticsSiteProviderInterface::class)->resolveAnalyticsSite('main'));
+        self::assertNull($this->subject()->resolveAnalyticsSite('main'));
     }
 
-    private function writeSite(string $externalWebsiteId): void
+    #[Test]
+    public function resolveAnalyticsSiteLimitsAnActiveSiteWithAttachedSitesToItsOwnHost(): void
     {
+        $this->writeSite('main', 1, 'https://example.com/', settings: $this->credentials);
+        $this->writeSite('second', 2, 'https://second.example.com/', settings: [...$this->credentials, 'attachedTo' => 'main']);
+
+        self::assertSame(['://example.com'], $this->subject()->resolveAnalyticsSite('main')['pageUrlFilter'] ?? null);
+    }
+
+    #[Test]
+    public function resolveAnalyticsSiteLimitsAnAttachedSiteToItsOwnHost(): void
+    {
+        $this->writeSite('main', 1, 'https://example.com/', settings: $this->credentials);
+        $this->writeSite('second', 2, 'https://second.example.com/', settings: [...$this->credentials, 'attachedTo' => 'main']);
+
+        $result = $this->subject()->resolveAnalyticsSite('second');
+
+        self::assertNotNull($result);
+        self::assertSame(AnalyticsIds::EXTERNAL_WEBSITE_ID, $result['websiteId']);
+        self::assertSame(['://second.example.com'], $result['pageUrlFilter']);
+    }
+
+    /**
+     * @return \Generator<string, array{string, string, list<string>}>
+     */
+    public static function pageUrlFilterProvider(): \Generator
+    {
+        yield 'language with a path on the same host' => ['https://example.com/', 'https://example.com/de/', ['://example.com']];
+        yield 'language with a relative base' => ['https://example.com/', '/de/', ['://example.com']];
+        yield 'language on another host' => ['https://example.com/', 'https://example.ch/', ['://example.ch', '://example.com']];
+        yield 'site with a path' => ['https://example.com/shop/', 'https://example.com/shop/de/', ['://example.com/shop']];
+        yield 'host with a port' => ['https://example.com/', 'https://example.com:8080/', ['://example.com', '://example.com:8080']];
+        yield 'host in upper case' => ['https://Shop.Example.com/', 'https://shop.example.com/de/', ['://shop.example.com']];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[Test]
+    #[DataProvider('pageUrlFilterProvider')]
+    public function resolveAnalyticsSiteBuildsThePageUrlFilterFromAllBases(string $base, string $languageBase, array $expected): void
+    {
+        $this->writeSite('main', 1, $base, $languageBase, $this->credentials);
+        $this->writeSite('second', 2, 'https://second.example.org/', settings: [...$this->credentials, 'attachedTo' => 'main']);
+
+        self::assertSame($expected, $this->subject()->resolveAnalyticsSite('main')['pageUrlFilter'] ?? null);
+    }
+
+    /** Helpers */
+
+    private function subject(): AnalyticsSiteProviderInterface
+    {
+        return $this->get(AnalyticsSiteProviderInterface::class);
+    }
+
+    /**
+     * @param array<string, string> $settings
+     */
+    private function writeSite(string $identifier, int $rootPageId, string $base, ?string $secondLanguageBase = null, array $settings = [], string $websiteTitle = ''): void
+    {
+        $languages = [
+            ['languageId' => 0, 'title' => 'English', 'locale' => 'en_US.UTF-8', 'base' => '/', 'enabled' => true],
+        ];
+        if ($secondLanguageBase !== null) {
+            $languages[] = ['languageId' => 1, 'title' => 'German', 'locale' => 'de_DE.UTF-8', 'base' => $secondLanguageBase, 'enabled' => true];
+        }
         $siteWriter = $this->get(SiteWriter::class);
-        $siteWriter->write('main', [
-            'rootPageId' => 1,
-            'base' => 'https://example.com/',
+        $siteWriter->write($identifier, [
+            'rootPageId' => $rootPageId,
+            'base' => $base,
+            'websiteTitle' => $websiteTitle,
             'dependencies' => ['t3g/analytics'],
-            'languages' => [
-                ['languageId' => 0, 'title' => 'English', 'locale' => 'en_US.UTF-8', 'base' => '/', 'enabled' => true],
-            ],
+            'languages' => $languages,
         ]);
-        $siteWriter->writeSettings('main', SiteDataSettings::tree([
-            'externalWebsiteId' => $externalWebsiteId,
-            'apiKey' => (new CipherService())->encrypt(self::API_KEY),
-        ]));
+        if ($settings !== []) {
+            $siteWriter->writeSettings($identifier, SiteDataSettings::tree($settings));
+        }
     }
 }
