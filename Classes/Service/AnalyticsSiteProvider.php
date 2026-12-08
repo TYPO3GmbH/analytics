@@ -51,7 +51,7 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
     }
 
     /**
-     * @return array{site: Site, websiteId: string, apiKey: string}|null
+     * @return array{site: Site, websiteId: string, apiKey: string, pageUrlFilter: list<string>}|null
      */
     public function resolveAnalyticsSite(string $siteIdentifier): ?array
     {
@@ -69,11 +69,30 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
             }
             $credentials = $this->extractSiteCredentials($site);
             if ($credentials !== null) {
-                return $credentials;
+                return [...$credentials, 'pageUrlFilter' => $this->pageUrlFilter($site)];
             }
         }
 
         return null;
+    }
+
+    /**
+     * Only the data of a website that several sites share needs a filter. Without the filter,
+     * the widgets also show the visits on other domains, as the dashboard does.
+     *
+     * @return list<string>
+     */
+    private function pageUrlFilter(Site $site): array
+    {
+        if ($this->siteDataStorage->getString($site, 'attachedTo') !== '') {
+            return PageUrlFilter::forSite($site);
+        }
+        foreach ($this->siteFinder->getAllSites() as $otherSite) {
+            if ($this->siteDataStorage->getString($otherSite, 'attachedTo') === $site->getIdentifier()) {
+                return PageUrlFilter::forSite($site);
+            }
+        }
+        return [];
     }
 
     private function isAnalyticsSite(Site $site): bool
@@ -82,6 +101,8 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
     }
 
     /**
+     * A site attached to an active site has the copied credentials of that site.
+     *
      * @return array{site: Site, websiteId: string, apiKey: string}|null
      */
     private function extractSiteCredentials(Site $site): ?array

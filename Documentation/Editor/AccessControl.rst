@@ -55,6 +55,18 @@ module:
 
 The user also requires access to the root page of the site.
 
+For a site attached to an active site, the user sees the data of the attached
+site in the widgets and in the page performance bar. The
+:guilabel:`Show in Analytics` link opens the dashboard of the active site. The
+link shows only when the user also has access to the root page of the active
+site.
+
+A user with access to the root page of the active site sees the data of the
+active site and of all its attached sites in the dashboard. Do not give this
+access to a user who may see only the data of an attached site. To keep the
+data of a site separate, register the site as a new site. See
+:ref:`backend-module`.
+
 TYPO3 14 replaces the widget :guilabel:`Analytics: Traffic Sources` with four
 widgets:
 

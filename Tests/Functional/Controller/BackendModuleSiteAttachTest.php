@@ -19,6 +19,7 @@ use T3G\Analytics\Controller\BackendModuleController;
 use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
 use T3G\Analytics\Service\AnalyticsStatusServiceInterface;
 use T3G\Analytics\Service\CipherService;
+use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteDataStorageInterface;
@@ -169,6 +170,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
                     'domains' => [json_decode((string)$request->getBody(), true, 512, JSON_THROW_ON_ERROR)['domain']],
                 ], JSON_THROW_ON_ERROR)),
                 $this->deleteErrorStatus !== 0 && $request->getMethod() === 'DELETE' => new Response($this->deleteErrorStatus, [], '{"detail":"error"}'),
+                str_contains($path, '/dashboard-url/') => new Response(200, [], '{"dashboardUrl":"https://dashboard.example.com/?intpc_token=test-token"}'),
                 $request->getMethod() === 'DELETE' => new Response(204),
                 $request->getMethod() === 'POST' && str_contains($path, '/api-keys/') => new Response(200, [], json_encode(['apiKeyId' => AnalyticsIds::OTHER_API_KEY_ID, 'apiKey' => 'new-api-key'], JSON_THROW_ON_ERROR)),
                 $this->statusErrorStatus !== 0 && str_ends_with($path, '/' . AnalyticsIds::WEBSITE_ID) => new Response($this->statusErrorStatus, [], '{"detail":"error"}'),
@@ -1211,6 +1213,35 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertSame('Site "site-attached" is attached to an active site. The site has no dashboard and no plan of its own.', $messages[0]->getMessage());
     }
 
+    #[Test]
+    public function dashboardLinkOfAnAttachedSiteOpensTheMainDashboardOfTheActiveSiteFilteredToItsHost(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $link = $this->get(DashboardLinkBuilderInterface::class)->build('site-attached', ['days' => 7, 'dashboardPath' => 'dashboard/pages']);
+        parse_str((string)parse_url($link, PHP_URL_QUERY), $query);
+
+        $dashboardUrl = $this->renderDashboardUrl($query);
+
+        self::assertStringStartsWith('https://dashboard.example.com/?intpc_token=test-token&', $dashboardUrl);
+        self::assertStringEndsWith(
+            '&mainDashboardPageUrl=' . rawurlencode('://site-attached.example.com') . '&mainDashboardPageUrlMatch=contains&allWidgets=true',
+            $dashboardUrl
+        );
+    }
+
+    #[Test]
+    public function dashboardWithAPageFilterMatchesTheExactPageUrl(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+
+        $dashboardUrl = $this->renderDashboardUrl(['siteIdentifier' => 'site-main', 'pageUrl' => 'https://site-main.example.com/about']);
+
+        self::assertStringEndsWith(
+            '?intpc_token=test-token&mainDashboardPageUrl=' . rawurlencode('https://site-main.example.com/about') . '&mainDashboardPageUrlMatch=is&allWidgets=true',
+            $dashboardUrl
+        );
+    }
+
     /** Helpers */
 
     private function renderSiteList(): \DOMXPath
@@ -1236,6 +1267,32 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
         return new \DOMXPath($document);
+    }
+
+    /**
+     * @param array<string, mixed> $queryParams
+     */
+    private function renderDashboardUrl(array $queryParams): string
+    {
+        $path = '/module/site/analytics/dashboard';
+        $request = (new ServerRequest(
+            new Uri('https://example.com' . $path),
+            'GET',
+            'php://input',
+            [],
+            ['HTTP_HOST' => 'example.com', 'HTTPS' => 'on', 'REQUEST_URI' => $path, 'SCRIPT_NAME' => '/index.php'],
+        ))
+            ->withQueryParams($queryParams)
+            ->withAttribute('route', new Route($path, ['packageName' => 't3g/analytics']))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+        $request = $request->withAttribute('normalizedParams', NormalizedParams::createFromRequest($request));
+
+        $response = $this->get(BackendModuleController::class)->dashboardAction($request);
+        self::assertSame(200, $response->getStatusCode());
+
+        $body = html_entity_decode((string)$response->getBody(), ENT_QUOTES);
+        self::assertSame(1, preg_match('#https://dashboard\.example\.com/[^"\'\s<]*#', $body, $matches));
+        return $matches[0];
     }
 
     /**
