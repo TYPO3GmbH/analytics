@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Exception\AnalyticsApiException;
@@ -102,6 +103,7 @@ final class AnalyticsStatusServiceTest extends UnitTestCase
             $this->createMock(SiteFinder::class),
             $this->createMock(InstanceRegistrationServiceInterface::class),
             new SiteProvisioningLock(new LockFactory()),
+            $this->createStub(TrackingCodePageCacheInterface::class),
         );
     }
 

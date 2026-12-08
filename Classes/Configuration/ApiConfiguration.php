@@ -8,6 +8,7 @@ use TYPO3\CMS\Core\Http\Uri;
 
 final readonly class ApiConfiguration
 {
+    public const DASHBOARD_ORIGIN = 'https://dashboard.analytics.typo3.com';
     private const DEFAULT_BASE_URL = 'https://middleware.analytics.typo3.com/api';
     private const DEFAULT_INTP_ID = '28096317-d75a-43b7-af39-f0862b66afa3';
     private const DEFAULT_ANALYTICS_API_BASE_URL = 'https://api.analytics.typo3.com/api';

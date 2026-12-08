@@ -6,6 +6,7 @@ namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -29,6 +30,7 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         private SiteFinder $siteFinder,
         private InstanceRegistrationServiceInterface $instanceRegistrationService,
         private SiteProvisioningLock $provisioningLock,
+        private TrackingCodePageCacheInterface $trackingCodePageCache,
     ) {
     }
 
@@ -246,6 +248,10 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
                 ['siteIdentifier' => $site->getIdentifier()]
             );
             return;
+        }
+
+        if (isset($update['trackingCode']) || isset($update['status'])) {
+            $this->trackingCodePageCache->flush($site);
         }
 
         $this->logger->info(

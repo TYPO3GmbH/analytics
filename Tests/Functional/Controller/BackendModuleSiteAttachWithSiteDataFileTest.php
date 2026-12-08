@@ -6,6 +6,7 @@ namespace T3G\Analytics\Tests\Functional\Controller;
 
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Cache\Backend\NullBackend;
+use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -22,6 +23,7 @@ final class BackendModuleSiteAttachWithSiteDataFileTest extends BackendModuleSit
             'caching' => [
                 'cacheConfigurations' => [
                     'core' => ['backend' => NullBackend::class],
+                    'pages' => ['backend' => Typo3DatabaseBackend::class],
                 ],
             ],
         ],
