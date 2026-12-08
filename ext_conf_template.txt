@@ -1,14 +1,18 @@
-# cat = Dashboard; type = string; label = Period options for dashboard widgets (comma-separated days, e.g. 7,14,30)
+# customsubcategory=dashboardoptions=Dashboard options
+# customsubcategory=cacheoptions=Cache options
+# customsubcategory=sitedataoptions=Site data options
+
+# cat = Dashboard/dashboardoptions/10; type = string; label = Periods: The periods in days for the dashboard widgets, separated by commas. Example: 7,14,30
 dashboardPeriods = 7,14,30
 
-# cat = Dashboard; type = int+; label = Default period in days for dashboard widgets (must be one of the configured period options)
+# cat = Dashboard/dashboardoptions/20; type = int+; label = Default period: The default period in days for the dashboard widgets. The value must be one of the periods.
 dashboardDefaultPeriod = 7
 
-# cat = Dashboard; type = boolean; label = Enable demo analytics data in Development context only
+# cat = Dashboard/dashboardoptions/30; type = boolean; label = Demo data: Show demo analytics data. Only in the Development context.
 demoData = 0
 
-# cat = Cache; type = int+; label = Analytics data cache lifetime in seconds (default: 3600)
+# cat = Cache/cacheoptions/10; type = int+; label = Cache lifetime: The lifetime of the analytics data cache in seconds. Default: 3600
 pageAnalyticsCacheTtl = 3600
 
-# cat = Site data; type = string; label = Directory for the site data files (credentials, tracking code, API key). Recommended: config/analytics. In classic mode (no Composer), deny web access to the directory. A relative path starts at the project root. The extension reads the data only from this file. Without a value, the extension writes the data into config/sites/<identifier>/settings.yaml (only for existing installations)
+# cat = Site data/sitedataoptions/10; type = string; label = Site data directory: The directory for the site data files (credentials, tracking code, API key). Recommended: config/analytics. In classic mode (no Composer), deny web access to the directory. A relative path starts at the project root. The extension reads the data only from this file. Without a value, the extension writes the data into config/sites/<identifier>/settings.yaml (only for existing installations).
 siteDataPath =
