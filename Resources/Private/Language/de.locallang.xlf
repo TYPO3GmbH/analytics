@@ -747,7 +747,7 @@
                 <target>Analytics-Manager (Vollzugriff: Registrierung, Status, Planverwaltung)</target>
             </trans-unit>
             <trans-unit id="flash.accessDenied" resname="flash.accessDenied">
-                <source>Access denied. You do not have the Analytics Manager permission.</source>
+                <source>Access denied. You do not have Analytics Manager permissions.</source>
                 <target>Zugriff verweigert. Sie haben keine Analytics-Manager-Berechtigung.</target>
             </trans-unit>
         </body>

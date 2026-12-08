@@ -405,7 +405,7 @@
                 <source>Analytics Manager (full access: registration, status, plan management)</source>
             </trans-unit>
             <trans-unit id="flash.accessDenied" resname="flash.accessDenied">
-                <source>Access denied. You do not have the Analytics Manager permission.</source>
+                <source>Access denied. You do not have Analytics Manager permissions.</source>
             </trans-unit>
             <trans-unit id="flash.legacySiteData.title" resname="flash.legacySiteData.title">
                 <source>Run the upgrade wizard</source>
