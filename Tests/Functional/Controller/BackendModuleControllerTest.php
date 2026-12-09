@@ -516,6 +516,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             $this->get(SiteFinder::class),
             $this->get(InstanceRegistrationServiceInterface::class),
+            $this->get(SiteProvisioningLock::class),
         );
 
         $pageAccessChecker = $this->createMock(BackendPageAccessCheckerInterface::class);

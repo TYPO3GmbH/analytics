@@ -222,6 +222,21 @@ readonly class ApiKeyService implements ApiKeyServiceInterface
      */
     private function writeApiKeyOfActiveSite(Site $attachedSite, Site $activeSite, array $apiKeySettings): void
     {
+        $context = ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier()];
+        try {
+            $this->provisioningLock->run($attachedSite->getIdentifier(), fn () => $this->writeApiKeyOfActiveSiteWhileLocked($attachedSite, $activeSite, $apiKeySettings));
+        } catch (SiteProvisioningLockedException) {
+            $this->logger->info('ApiKeyService: skipped an attached site, another request changes it. The next status refresh of the active site tries again.', $context);
+        } catch (LockingException $e) {
+            $this->logger->error('ApiKeyService: the lock is not available. Check the locking configuration and the file system permissions of var/lock.', [...$context, 'exception' => $e]);
+        }
+    }
+
+    /**
+     * @param array{apiKeyId: string, apiKey: string} $apiKeySettings
+     */
+    private function writeApiKeyOfActiveSiteWhileLocked(Site $attachedSite, Site $activeSite, array $apiKeySettings): void
+    {
         // The status refresh of the active site attaches a site with a different website again.
         if (($this->siteDataStorage->loadPersisted($attachedSite)['websiteId'] ?? '') !== ($this->siteDataStorage->loadPersisted($activeSite)['websiteId'] ?? '')) {
             return;

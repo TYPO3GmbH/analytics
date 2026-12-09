@@ -154,6 +154,7 @@ final class BackendModuleControllerTest extends UnitTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             $this->siteFinder,
             $this->createMock(InstanceRegistrationServiceInterface::class),
+            new SiteProvisioningLock(new LockFactory()),
         );
         $this->analyticsStatusService = $analyticsStatusService;
 

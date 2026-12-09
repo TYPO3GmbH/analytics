@@ -7,8 +7,10 @@ namespace T3G\Analytics\Service;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 use T3G\Analytics\Exception\AnalyticsApiException;
+use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
+use TYPO3\CMS\Core\Locking\Exception as LockingException;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
@@ -26,6 +28,7 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         private SiteSettingsWriteVerifierInterface $writeGuard,
         private SiteFinder $siteFinder,
         private InstanceRegistrationServiceInterface $instanceRegistrationService,
+        private SiteProvisioningLock $provisioningLock,
     ) {
     }
 
@@ -83,7 +86,28 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
                 );
                 continue;
             }
-            $this->writeSettingsFromStatus($attachedSite, $data);
+            $this->writeSettingsToAttachedSite($attachedSite, $site, $websiteId, $data);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function writeSettingsToAttachedSite(Site $attachedSite, Site $activeSite, string $websiteId, array $data): void
+    {
+        $context = ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier()];
+        try {
+            $this->provisioningLock->run($attachedSite->getIdentifier(), function () use ($attachedSite, $activeSite, $websiteId, $data): void {
+                // Read the disk: another request can have detached the site after this request loaded the site.
+                $settings = $this->siteDataStorage->loadPersisted($attachedSite);
+                if (($settings['attachedTo'] ?? '') === $activeSite->getIdentifier() && ($settings['websiteId'] ?? '') === $websiteId) {
+                    $this->writeSettingsFromStatus($attachedSite, $data);
+                }
+            });
+        } catch (SiteProvisioningLockedException) {
+            $this->logger->info('syncSiteSettingsFromStatus: skipped an attached site, another request changes it. The next status refresh of the active site tries again.', $context);
+        } catch (LockingException $e) {
+            $this->logger->error('syncSiteSettingsFromStatus: the lock is not available. Check the locking configuration and the file system permissions of var/lock.', [...$context, 'exception' => $e]);
         }
     }
 
@@ -102,12 +126,11 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
                 continue;
             }
             try {
-                $this->instanceRegistrationService->detach($attachedSite);
-                $this->instanceRegistrationService->attach($attachedSite, $activeSite);
-            } catch (AnalyticsApiException $e) {
+                $this->instanceRegistrationService->attachAgain($attachedSite, $activeSite);
+            } catch (AnalyticsApiException|SiteProvisioningLockedException $e) {
                 $this->logger->error(
                     'attachAgainWithOtherWebsite: the attached site has a different website than the active site. Detach and attach failed.',
-                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->reason]
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->getMessage()]
                 );
                 $failed[] = $attachedSite->getIdentifier();
             }

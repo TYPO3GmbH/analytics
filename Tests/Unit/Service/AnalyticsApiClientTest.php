@@ -256,4 +256,18 @@ final class AnalyticsApiClientTest extends UnitTestCase
             self::assertSame('Website not found', $e->reason);
         }
     }
+
+    #[Test]
+    public function removeWhitelistedDomainThrowsOnARedirect(): void
+    {
+        $this->mockHandler->append(new Response(302, ['Location' => 'https://example.com/'], ''));
+
+        try {
+            $this->subject->removeWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'site6.example.com');
+            self::fail('Expected an AnalyticsApiException.');
+        } catch (AnalyticsApiException $e) {
+            self::assertSame(302, $e->statusCode);
+            self::assertCount(1, $this->httpHistory);
+        }
+    }
 }

@@ -237,13 +237,17 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         $this->assertValidIds($websiteId, $instanceId);
         $suffix = '/website/' . rawurlencode($websiteId) . '/whitelisted-domains/' . rawurlencode($host);
         try {
-            $this->requestFactory->request(
+            $response = $this->requestFactory->request(
                 $this->apiConfiguration->getBaseUrl() . $suffix,
                 'DELETE',
                 array_merge($this->apiConfiguration->getRequestOptions(), [
                     'headers' => $this->hmacSigner->buildHeaders('DELETE', '/api' . $suffix, $instanceId, $instanceSecret),
                 ])
             );
+            // The client does not follow redirects, and a redirect does not remove the domain.
+            if ($response->getStatusCode() >= 300) {
+                throw new AnalyticsApiException('The API answered with HTTP status ' . $response->getStatusCode() . '.', 1796826723, null, $response->getStatusCode());
+            }
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {

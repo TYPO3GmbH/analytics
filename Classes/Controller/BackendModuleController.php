@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
+use T3G\Analytics\Exception\SiteNotAttachedException;
 use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use T3G\Analytics\Backend\ModuleConfigurator;
 use T3G\Analytics\Service\ApiKeyServiceInterface;
@@ -189,13 +190,21 @@ final readonly class BackendModuleController
         $targetStatus = in_array($targetSiteIdentifier, $accessibleRegistered, true)
             ? $this->analyticsStatusService->getStatus($target)
             : null;
-        if ($this->siteDataStorage->getString($site, 'websiteId') !== '' || ($targetStatus['status'] ?? '') !== 'active') {
-            $this->logger->warning('Attach rejected.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
+        if ($this->siteDataStorage->getString($site, 'websiteId') !== '') {
+            $this->logger->warning('Attach rejected: the site is registered or attached.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
+            return new JsonResponse($this->errorPayload('flash.siteChanged'), 409);
+        }
+        if (($targetStatus['status'] ?? '') !== 'active') {
+            $this->logger->warning('Attach rejected: the target site is not active.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
             return new JsonResponse($this->errorPayload('flash.invalidInput'), 400);
         }
 
         try {
             $this->registrationService->attach($site, $target);
+        } catch (SiteAlreadyRegisteredException) {
+            return new JsonResponse($this->errorPayload('flash.siteChanged'), 409);
+        } catch (SiteProvisioningLockedException) {
+            return new JsonResponse($this->errorPayload('flash.siteChangeInProgress'), 409);
         } catch (AnalyticsApiException $e) {
             return new JsonResponse($this->errorPayload('flash.attachFailed', [$e->getMessage()]), 500);
         }
@@ -384,11 +393,15 @@ final readonly class BackendModuleController
         }
         if ($this->siteDataStorage->getString($site, 'attachedTo') === '') {
             $this->logger->warning('Detach rejected: the site is not attached.', ['siteIdentifier' => $siteIdentifier]);
-            return new JsonResponse($this->errorPayload('flash.invalidInput'), 400);
+            return new JsonResponse($this->errorPayload('flash.siteDetached'), 409);
         }
 
         try {
             $this->registrationService->detach($site);
+        } catch (SiteNotAttachedException) {
+            return new JsonResponse($this->errorPayload('flash.siteDetached'), 409);
+        } catch (SiteProvisioningLockedException) {
+            return new JsonResponse($this->errorPayload('flash.siteChangeInProgress'), 409);
         } catch (AnalyticsApiException $e) {
             return new JsonResponse($this->errorPayload('flash.detachFailed', [$e->getMessage()]), 500);
         }

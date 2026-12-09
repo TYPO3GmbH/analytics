@@ -13,14 +13,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\NullLogger;
+use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Controller\BackendModuleController;
+use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
 use T3G\Analytics\Service\AnalyticsStatusServiceInterface;
 use T3G\Analytics\Service\CipherService;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
+use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteDataStorageInterface;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Core\Cache\Backend\NullBackend;
+use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Configuration\SiteWriter;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
@@ -29,9 +36,15 @@ use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\CMS\Core\Locking\Exception\LockAcquireWouldBlockException;
+use TYPO3\CMS\Core\Locking\FileLockStrategy;
+use TYPO3\CMS\Core\Locking\LockFactory;
+use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
 use TYPO3\CMS\Core\Messaging\FlashMessageService;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Site\SiteSettingsFactory;
+use TYPO3\CMS\Core\Site\SiteSettingsService;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * Attaches and detaches sites through the real controller from the DI container.
@@ -58,6 +71,22 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     private const MANAGER_MAIN_ONLY = 2;
     private const MANAGER_SECOND_ONLY = 3;
     private const MANAGER_SHARED_ROOT_ONLY = 4;
+    private const LOCK_MODE = LockingStrategyInterface::LOCK_CAPABILITY_EXCLUSIVE | LockingStrategyInterface::LOCK_CAPABILITY_NOBLOCK;
+    private const LOCK_DIRECTORY = 'analytics-locks';
+
+    /** The site data that detach writes. */
+    private const DETACHED_SITE_DATA = [
+        'websiteId' => '',
+        'instanceId' => '',
+        'instanceSecret' => '',
+        'externalWebsiteId' => '',
+        'apiKeyId' => '',
+        'apiKey' => '',
+        'trackingCode' => '',
+        'status' => '',
+        'attachedTo' => '',
+        'attachedHosts' => [],
+    ];
 
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
@@ -88,6 +117,14 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
 
     private string $statusResponse = '{"status":"active","consumption":{"stpLimit":1000,"stpConsumed":100}}';
 
+    private ?LockingStrategyInterface $otherRequestLock = null;
+
+    /** The handler checks the lock of this site for each whitelist request. */
+    private string $lockedSiteDuringWhitelistRequest = '';
+
+    /** @var list<bool> */
+    private array $lockStatesDuringWhitelistRequests = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -95,8 +132,13 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         $this->httpHistory = [];
         $this->whitelistErrorStatus = 0;
         $this->rejectedHost = '';
+        $this->lockedSiteDuringWhitelistRequest = '';
+        $this->lockStatesDuringWhitelistRequests = [];
         $stack = HandlerStack::create(function (RequestInterface $request): PromiseInterface {
             $path = $request->getUri()->getPath();
+            if ($this->lockedSiteDuringWhitelistRequest !== '' && str_contains($path, '/whitelisted-domains')) {
+                $this->lockStatesDuringWhitelistRequests[] = $this->isLocked($this->lockedSiteDuringWhitelistRequest);
+            }
             return Create::promiseFor(match (true) {
                 $this->whitelistErrorStatus !== 0 && str_contains($path, '/whitelisted-domains') => new Response($this->whitelistErrorStatus, [], '{"detail":"error"}'),
                 $this->rejectedHost !== '' && $request->getMethod() === 'POST' && str_contains((string)$request->getBody(), '"' . $this->rejectedHost . '"') => new Response(400, [], '{"detail":"error"}'),
@@ -104,7 +146,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
                     'domains' => [json_decode((string)$request->getBody(), true, 512, JSON_THROW_ON_ERROR)['domain']],
                 ], JSON_THROW_ON_ERROR)),
                 $request->getMethod() === 'DELETE' => new Response(204),
-                $request->getMethod() === 'POST' && str_contains($path, '/api-keys/') => new Response(200, [], '{"apiKeyId":"new-api-key-id","apiKey":"new-api-key"}'),
+                $request->getMethod() === 'POST' && str_contains($path, '/api-keys/') => new Response(200, [], json_encode(['apiKeyId' => AnalyticsIds::OTHER_API_KEY_ID, 'apiKey' => 'new-api-key'], JSON_THROW_ON_ERROR)),
                 str_ends_with($path, '/' . AnalyticsIds::WEBSITE_ID) => new Response(200, [], $this->statusResponse),
                 default => new Response(404, [], '{}'),
             });
@@ -139,8 +181,14 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
 
     protected function tearDown(): void
     {
+        $this->otherRequestLock?->release();
+        $this->otherRequestLock = null;
         $this->makeSettingsWritable();
-        unset($GLOBALS['TYPO3_CONF_VARS']['HTTP']['handler']);
+        unset(
+            $GLOBALS['TYPO3_CONF_VARS']['HTTP']['handler'],
+            $GLOBALS['TYPO3_CONF_VARS']['SYS']['locking']['strategies'][FileLockStrategy::class]['lockFileDir'],
+        );
+        GeneralUtility::rmdir(Environment::getProjectPath() . '/' . self::LOCK_DIRECTORY, true);
         parent::tearDown();
     }
 
@@ -245,7 +293,6 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         yield 'missing site' => ['', 'site-main'];
         yield 'missing active site' => ['site-second', ''];
         yield 'site is the active site' => ['site-main', 'site-main'];
-        yield 'site is registered' => ['site-attached', 'site-main'];
         yield 'active site is not registered' => ['site-second', 'site-no-host'];
         yield 'active site is itself attached' => ['site-second', 'site-attached'];
     }
@@ -446,8 +493,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         yield 'missing site' => ['', 400];
         yield 'unknown site' => ['unknown', 404];
-        yield 'active site' => ['site-main', 400];
-        yield 'unregistered site' => ['site-second', 400];
+        yield 'active site' => ['site-main', 409];
+        yield 'unregistered site' => ['site-second', 409];
     }
 
     #[Test]
@@ -531,7 +578,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         $response = $this->withoutWriteWarnings(fn (): ResponseInterface => $this->refreshStatus('site-main'));
 
         self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
-        self::assertSame('new-api-key-id', $this->localSettings('site-main')['apiKeyId'] ?? null);
+        self::assertSame(AnalyticsIds::OTHER_API_KEY_ID, $this->localSettings('site-main')['apiKeyId'] ?? null);
         self::assertArrayNotHasKey('apiKeyId', $this->localSettings('site-attached'));
 
         $this->makeSettingsWritable();
@@ -539,7 +586,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
 
         self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
         self::assertCount(1, $this->requestsTo('POST', '/api-keys/' . AnalyticsIds::WEBSITE_ID));
-        self::assertSame('new-api-key-id', $this->localSettings('site-attached')['apiKeyId'] ?? null);
+        self::assertSame(AnalyticsIds::OTHER_API_KEY_ID, $this->localSettings('site-attached')['apiKeyId'] ?? null);
         self::assertSame($this->localSettings('site-main')['apiKey'] ?? null, $this->localSettings('site-attached')['apiKey'] ?? null);
     }
 
@@ -556,8 +603,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertCount(1, $this->requestsTo('POST', '/api-keys/' . AnalyticsIds::WEBSITE_ID));
         $mainSettings = $this->localSettings('site-main');
         $attachedSettings = $this->localSettings('site-attached');
-        self::assertSame('new-api-key-id', $mainSettings['apiKeyId'] ?? null);
-        self::assertSame('new-api-key-id', $attachedSettings['apiKeyId'] ?? null);
+        self::assertSame(AnalyticsIds::OTHER_API_KEY_ID, $mainSettings['apiKeyId'] ?? null);
+        self::assertSame(AnalyticsIds::OTHER_API_KEY_ID, $attachedSettings['apiKeyId'] ?? null);
         self::assertSame($mainSettings['apiKey'] ?? null, $attachedSettings['apiKey'] ?? null);
         self::assertSame('new-api-key', (new CipherService())->decrypt((string)($attachedSettings['apiKey'] ?? '')));
         // Sites that are not attached to the active site keep their settings.
@@ -685,6 +732,233 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertStringContainsString('site-attached', (string)$response->getBody());
         // The site gets neither the status nor the API key of the other website.
         self::assertSame($attachedSettings, $this->localSettings('site-attached'));
+    }
+
+    /** Lock */
+
+    #[Test]
+    public function attachHoldsTheLockOfTheSiteDuringTheWhitelistRequest(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->lockedSiteDuringWhitelistRequest = 'site-second';
+
+        $response = $this->attach('site-second', 'site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([true], $this->lockStatesDuringWhitelistRequests);
+        self::assertFalse($this->isLocked('site-second'));
+    }
+
+    #[Test]
+    public function attachSendsNoRequestWhileAnotherRequestChangesTheSite(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->lockInOtherRequest('site-second');
+
+        $response = $this->attach('site-second', 'site-main');
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(
+            'Another request changes the site at this time. Wait a moment and reload the page.',
+            json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['message']
+        );
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+        self::assertSame(['customSetting' => 'second'], $this->localSettings('site-second'));
+    }
+
+    #[Test]
+    public function attachSendsNoRequestWhenAnotherRequestAttachedTheSiteBefore(): void
+    {
+        $site = $this->get(SiteFinder::class)->getSiteByIdentifier('site-second');
+        $target = $this->get(SiteFinder::class)->getSiteByIdentifier('site-main');
+        $this->writeLocalSettings('site-second', [...$this->credentials, 'attachedTo' => 'site-main', 'attachedHosts' => ['site-second.example.com'], 'customSetting' => 'second']);
+
+        try {
+            $this->get(InstanceRegistrationServiceInterface::class)->attach($site, $target);
+            self::fail('Attach must not run for an attached site.');
+        } catch (SiteAlreadyRegisteredException) {
+        }
+
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+        self::assertFalse($this->isLocked('site-second'));
+    }
+
+    #[Test]
+    public function attachReportsAnErrorAndNotAParallelRequestWhenTheLockIsNotAvailable(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->makeTheLockDirectoryReadOnly();
+
+        $response = $this->attach('site-second', 'site-main');
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertStringContainsString(
+            'Check the locking configuration and the file system permissions of var/lock.',
+            json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['message']
+        );
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+    }
+
+    #[Test]
+    public function detachHoldsTheLockOfTheSiteDuringTheWhitelistRequest(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->lockedSiteDuringWhitelistRequest = 'site-attached';
+
+        $response = $this->detach('site-attached');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([true], $this->lockStatesDuringWhitelistRequests);
+        self::assertFalse($this->isLocked('site-attached'));
+    }
+
+    #[Test]
+    public function detachSendsNoRequestWhileAnotherRequestChangesTheSite(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->lockInOtherRequest('site-attached');
+
+        $response = $this->detach('site-attached');
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(
+            'Another request changes the site at this time. Wait a moment and reload the page.',
+            json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['message']
+        );
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains/site-attached.example.com'));
+        self::assertSame('site-main', $this->localSettings('site-attached')['attachedTo'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function otherRequestTimes(): iterable
+    {
+        yield 'before this request' => [false];
+        yield 'while this request runs' => [true];
+    }
+
+    #[Test]
+    #[DataProvider('otherRequestTimes')]
+    public function attachActionReturnsConflictWhenAnotherRequestAttachedTheSite(bool $whileThisRequestRuns): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeSiteDataInOtherRequest('site-second', [...$this->credentials, 'attachedTo' => 'site-main', 'attachedHosts' => ['site-second.example.com']], $whileThisRequestRuns);
+
+        $response = $this->attach('site-second', 'site-main');
+
+        self::assertSame(409, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame(
+            'Another request registered or attached the site. Reload the page.',
+            json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['message']
+        );
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+    }
+
+    #[Test]
+    #[DataProvider('otherRequestTimes')]
+    public function detachActionReturnsConflictWhenAnotherRequestDetachedTheSite(bool $whileThisRequestRuns): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeSiteDataInOtherRequest('site-attached', self::DETACHED_SITE_DATA, $whileThisRequestRuns);
+
+        $response = $this->detach('site-attached');
+
+        self::assertSame(409, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame(
+            'Another request detached the site. Reload the page.',
+            json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['message']
+        );
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains/site-attached.example.com'));
+    }
+
+    #[Test]
+    public function statusRefreshDoesNotAttachASiteAgainThatAnotherRequestDetached(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        $this->writeSiteDataInOtherRequest('site-attached', self::DETACHED_SITE_DATA);
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains/site-attached.example.com'));
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+        self::assertSame(['customSetting' => 'attached'], $this->localSettings('site-attached'));
+    }
+
+    #[Test]
+    public function statusRefreshAttachesASiteAgainOnlyWhenNoOtherRequestChangesIt(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        $this->lockInOtherRequest('site-attached');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains/site-attached.example.com'));
+        self::assertSame(AnalyticsIds::OTHER_WEBSITE_ID, $this->localSettings('site-attached')['websiteId'] ?? null);
+
+        $this->otherRequestLock?->release();
+        $this->lockedSiteDuringWhitelistRequest = 'site-attached';
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([true, true], $this->lockStatesDuringWhitelistRequests);
+        self::assertSame(AnalyticsIds::WEBSITE_ID, $this->localSettings('site-attached')['websiteId'] ?? null);
+        self::assertSame('site-main', $this->localSettings('site-attached')['attachedTo'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshWritesNoStatusToASiteThatAnotherRequestDetached(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->statusResponse = json_encode(['status' => 'cancelled', 'maxPrivacyModeTrackingCode' => '<script>new</script>'], JSON_THROW_ON_ERROR);
+        $this->writeSiteDataInOtherRequest('site-attached', self::DETACHED_SITE_DATA);
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame('cancelled', $this->localSettings('site-main')['status'] ?? null);
+        self::assertSame(['customSetting' => 'attached'], $this->localSettings('site-attached'));
+    }
+
+    #[Test]
+    public function statusRefreshWritesNoStatusToAnAttachedSiteWhileAnotherRequestChangesIt(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'status' => 'active']);
+        $this->statusResponse = json_encode(['status' => 'cancelled', 'maxPrivacyModeTrackingCode' => '<script>new</script>'], JSON_THROW_ON_ERROR);
+        $this->lockInOtherRequest('site-attached');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame('cancelled', $this->localSettings('site-main')['status'] ?? null);
+        self::assertSame('active', $this->localSettings('site-attached')['status'] ?? null);
+        self::assertArrayNotHasKey('trackingCode', $this->localSettings('site-attached'));
+    }
+
+    #[Test]
+    public function newApiKeyOfAnActiveSiteGoesToAnAttachedSiteOnlyWhenNoOtherRequestChangesIt(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->removeApiKey('site-main');
+        $this->removeApiKey('site-attached');
+        $this->lockInOtherRequest('site-attached');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame(AnalyticsIds::OTHER_API_KEY_ID, $this->localSettings('site-main')['apiKeyId'] ?? null);
+        self::assertArrayNotHasKey('apiKeyId', $this->localSettings('site-attached'));
+
+        $this->otherRequestLock?->release();
+        $response = $this->refreshStatus('site-attached');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame(AnalyticsIds::OTHER_API_KEY_ID, $this->localSettings('site-attached')['apiKeyId'] ?? null);
     }
 
     /** Site list */
@@ -898,6 +1172,65 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         $this->get(SiteDataStorageInterface::class)->write($site, $siteData);
         // The sites of this request keep the old settings.
         $this->get(SiteFinder::class)->getAllSites(false);
+    }
+
+    /**
+     * Writes the site data like another request. With $whileThisRequestRuns, this request loaded the site data before
+     * and does not see the change until it reads the disk.
+     *
+     * @param array<string, mixed> $values
+     */
+    private function writeSiteDataInOtherRequest(string $siteIdentifier, array $values, bool $whileThisRequestRuns = true): void
+    {
+        $site = $this->get(SiteFinder::class)->getSiteByIdentifier($siteIdentifier);
+        if ($whileThisRequestRuns) {
+            $this->get(SiteDataStorageInterface::class)->getString($site, 'websiteId');
+        }
+        $otherRequestStorage = new SiteDataStorage(
+            new SiteDataConfiguration(new ExtensionConfiguration()),
+            $this->get(SiteSettingsService::class),
+            $this->get(SiteSettingsFactory::class),
+            $this->get(LockFactory::class),
+            new NullLogger(),
+            new NullFrontend('runtime'),
+        );
+        $otherRequestStorage->write($site, $values);
+    }
+
+    private function lockInOtherRequest(string $siteIdentifier): void
+    {
+        $this->otherRequestLock = $this->createLocker($siteIdentifier);
+        self::assertTrue($this->otherRequestLock->acquire(self::LOCK_MODE));
+    }
+
+    private function isLocked(string $siteIdentifier): bool
+    {
+        $locker = $this->createLocker($siteIdentifier);
+        try {
+            if (!$locker->acquire(self::LOCK_MODE)) {
+                return true;
+            }
+        } catch (LockAcquireWouldBlockException) {
+            return true;
+        }
+        $locker->release();
+        return false;
+    }
+
+    private function createLocker(string $siteIdentifier): LockingStrategyInterface
+    {
+        return $this->get(LockFactory::class)->createLocker('analytics-site-provisioning-' . $siteIdentifier, self::LOCK_MODE);
+    }
+
+    private function makeTheLockDirectoryReadOnly(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root ignores file permissions');
+        }
+        $lockDirectory = Environment::getProjectPath() . '/' . self::LOCK_DIRECTORY;
+        GeneralUtility::mkdir_deep($lockDirectory);
+        $this->makeReadOnly($lockDirectory);
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['locking']['strategies'][FileLockStrategy::class]['lockFileDir'] = self::LOCK_DIRECTORY;
     }
 
     private function refreshStatus(string $siteIdentifier): ResponseInterface

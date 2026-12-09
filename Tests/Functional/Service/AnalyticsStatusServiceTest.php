@@ -18,6 +18,7 @@ use T3G\Analytics\Service\ApiExceptionExtractor;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
 use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
@@ -85,6 +86,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             $this->get(SiteFinder::class),
             $this->get(InstanceRegistrationServiceInterface::class),
+            $this->get(SiteProvisioningLock::class),
         );
     }
 

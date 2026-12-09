@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\UuidV4;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
+use T3G\Analytics\Exception\SiteNotAttachedException;
 use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
 use TYPO3\CMS\Core\Locking\Exception as LockingException;
@@ -120,7 +121,17 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
 
     public function attach(Site $site, Site $target): void
     {
+        $this->runLocked('Attach', $site, fn () => $this->attachWhileLocked($site, $target));
+    }
+
+    private function attachWhileLocked(Site $site, Site $target): void
+    {
         $siteIdentifier = $site->getIdentifier();
+        // Read the disk: another request can have registered or attached the site after this request loaded the site.
+        if (($this->siteDataStorage->loadPersisted($site)['websiteId'] ?? '') !== '') {
+            $this->logger->warning('Attach: the site is already registered or attached.', ['siteIdentifier' => $siteIdentifier]);
+            throw new SiteAlreadyRegisteredException('The site is already registered or attached.', 1796824468);
+        }
         $targetData = $this->loadActiveSiteData($target);
         $websiteId = (string)($targetData['websiteId'] ?? '');
         $instanceId = (string)($targetData['instanceId'] ?? '');
@@ -175,13 +186,36 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
 
     public function detach(Site $site): void
     {
+        $this->runLocked('Detach', $site, fn () => $this->detachWhileLocked($site));
+    }
+
+    public function attachAgain(Site $site, Site $target): void
+    {
+        $this->runLocked('Attach again', $site, function () use ($site, $target): void {
+            // Read the disk: another request can have detached the site or attached it again after this request loaded the site.
+            $settings = $this->siteDataStorage->loadPersisted($site);
+            if (($settings['attachedTo'] ?? '') !== $target->getIdentifier()
+                || ($settings['websiteId'] ?? '') === ($this->loadActiveSiteData($target)['websiteId'] ?? '')) {
+                return;
+            }
+            $this->detachWhileLocked($site);
+            $this->attachWhileLocked($site, $target);
+        });
+    }
+
+    private function detachWhileLocked(Site $site): void
+    {
         $siteIdentifier = $site->getIdentifier();
         $settings = $this->siteDataStorage->loadPersisted($site);
         $websiteId = (string)($settings['websiteId'] ?? '');
         $instanceId = (string)($settings['instanceId'] ?? '');
         $encryptedSecret = (string)($settings['instanceSecret'] ?? '');
-        if ((string)($settings['attachedTo'] ?? '') === '' || $websiteId === '' || $instanceId === '' || $encryptedSecret === '') {
-            throw new AnalyticsApiException('The site is not attached to an active site.', 1796817230);
+        if ((string)($settings['attachedTo'] ?? '') === '') {
+            $this->logger->warning('Detach: the site is not attached.', ['siteIdentifier' => $siteIdentifier]);
+            throw new SiteNotAttachedException('The site is not attached to an active site.', 1796826722);
+        }
+        if ($websiteId === '' || $instanceId === '' || $encryptedSecret === '') {
+            throw new AnalyticsApiException('The attached site has no analytics credentials.', 1796817230);
         }
 
         $this->writeGuard->assertDirectoryWritable($site);
@@ -226,6 +260,25 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
         }
 
         $this->logger->info('Site detached from the active site.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId, 'hosts' => $hosts]);
+    }
+
+    /**
+     * @param callable(): void $callback
+     * @throws AnalyticsApiException when the lock is not available
+     * @throws SiteProvisioningLockedException when another request changes the site
+     */
+    private function runLocked(string $action, Site $site, callable $callback): void
+    {
+        $siteIdentifier = $site->getIdentifier();
+        try {
+            $this->provisioningLock->run($siteIdentifier, $callback);
+        } catch (SiteProvisioningLockedException $e) {
+            $this->logger->warning($action . ': another request changes the site.', ['siteIdentifier' => $siteIdentifier]);
+            throw $e;
+        } catch (LockingException $e) {
+            $this->logger->error($action . ': the lock is not available.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
+            throw new AnalyticsApiException('Cannot lock the site. Check the locking configuration and the file system permissions of var/lock. See the TYPO3 log for details.', 1796824469, $e);
+        }
     }
 
     /**
