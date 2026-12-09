@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Uid\Uuid;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
@@ -89,6 +90,9 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
             $websiteId = $this->siteDataStorage->getString($site, 'externalWebsiteId');
             $encryptedApiKey = $this->siteDataStorage->getString($site, 'apiKey');
             if ($websiteId === '' || $encryptedApiKey === '') {
+                return null;
+            }
+            if (!Uuid::isValid($websiteId)) {
                 return null;
             }
             $apiKey = $this->cipherService->decrypt($encryptedApiKey);

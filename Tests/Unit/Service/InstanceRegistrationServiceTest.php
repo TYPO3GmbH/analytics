@@ -8,6 +8,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
@@ -21,6 +22,7 @@ use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\InstanceRegistrationService;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
@@ -37,6 +39,8 @@ use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class InstanceRegistrationServiceTest extends UnitTestCase
 {
+    private const UUID_V1 = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
+
     protected bool $resetSingletonInstances = true;
 
     private MockHandler $mockHandler;
@@ -106,9 +110,31 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     #[Test]
     public function registerThrowsWhenApiResponseMissesWebsiteId(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"instanceId":"i-456","instanceSecret":"s3cr3t"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 's3cr3t'], JSON_THROW_ON_ERROR)));
 
         $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738163);
+
+        $this->subject->register($this->buildSite(), 'user@example.com');
+    }
+
+    public static function invalidIdsDataProvider(): \Generator
+    {
+        yield 'websiteId is no UUID' => ['not-a-uuid', AnalyticsIds::INSTANCE_ID];
+        yield 'websiteId is a UUIDv1' => [self::UUID_V1, AnalyticsIds::INSTANCE_ID];
+        yield 'instanceId is no UUID' => [AnalyticsIds::WEBSITE_ID, 'not-a-uuid'];
+        yield 'instanceId is a UUIDv1' => [AnalyticsIds::WEBSITE_ID, self::UUID_V1];
+    }
+
+    #[Test]
+    #[DataProvider('invalidIdsDataProvider')]
+    public function registerThrowsWithoutWritingWhenIdIsNoUuidV4(string $websiteId, string $instanceId): void
+    {
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => $websiteId, 'instanceId' => $instanceId, 'instanceSecret' => 's3cr3t'], JSON_THROW_ON_ERROR)));
+        $this->siteSettingsService->expects(self::never())->method('writeSettings');
+
+        $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738164);
 
         $this->subject->register($this->buildSite(), 'user@example.com');
     }
@@ -116,9 +142,10 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     #[Test]
     public function registerThrowsWhenApiResponseMissesInstanceId(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceSecret":"s3cr3t"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceSecret' => 's3cr3t'], JSON_THROW_ON_ERROR)));
 
         $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738163);
 
         $this->subject->register($this->buildSite(), 'user@example.com');
     }
@@ -127,7 +154,7 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     public function registerWritesEncryptedSecretAndMergesExistingSettings(): void
     {
         $site = $this->buildSite();
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456","instanceSecret":"s3cr3t"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 's3cr3t'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn(['existingKey' => 'val']);
 
         $cipherService = $this->cipherService;
@@ -138,8 +165,8 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
                 $site,
                 self::callback(static function (array $settings) use ($cipherService): bool {
                     $values = $settings['plugin']['tx_analytics']['settings'];
-                    return $values['websiteId'] === 'w-123'
-                        && $values['instanceId'] === 'i-456'
+                    return $values['websiteId'] === AnalyticsIds::WEBSITE_ID
+                        && $values['instanceId'] === AnalyticsIds::INSTANCE_ID
                         && $values['instanceSecret'] !== ''
                         && $cipherService->decrypt($values['instanceSecret']) === 's3cr3t'
                         && $settings['existingKey'] === 'val'
@@ -153,7 +180,7 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     #[Test]
     public function registerSendsCorrectDomainAndEmail(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
 
         $this->subject->register($this->buildSite(), 'user@example.com');
@@ -169,7 +196,7 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     #[Test]
     public function registerStoresEmptySecretWhenApiResponseOmitsIt(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
 
         $this->siteSettingsService
@@ -198,13 +225,14 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     #[Test]
     public function registerThrowsAnalyticsApiExceptionWhenWriteSettingsThrows(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456","instanceSecret":"s3cr3t"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 's3cr3t'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->siteSettingsService
             ->method('writeSettings')
             ->willThrowException(new SiteConfigurationWriteException('disk full', 1590487411));
 
         $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738165);
 
         $this->subject->register($this->buildSite(), 'user@example.com');
     }
@@ -212,7 +240,7 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
     #[Test]
     public function registerThrowsWhenSettingsCouldNotBePersisted(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456","instanceSecret":"s3cr3t"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 's3cr3t'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->writeGuard
             ->method('assertSettingsPersisted')

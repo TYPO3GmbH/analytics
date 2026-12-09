@@ -20,6 +20,7 @@ use T3G\Analytics\Service\MetricFormatter;
 use T3G\Analytics\Service\PagePerformanceBarBuilder;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\TrendNote;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\View\SparklineRenderer;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -103,7 +104,7 @@ final class PagePerformanceBarBuilderTest extends UnitTestCase
 
         $site = $this->createMock(Site::class);
         $site->method('getSettings')->willReturn(new SiteSettings(SiteDataSettings::settings([
-            'externalWebsiteId' => 'test-website-id',
+            'externalWebsiteId' => AnalyticsIds::EXTERNAL_WEBSITE_ID,
             'apiKey' => $this->encryptedApiKey,
         ]), [], []));
         $site->method('getRouter')->willReturn($router);

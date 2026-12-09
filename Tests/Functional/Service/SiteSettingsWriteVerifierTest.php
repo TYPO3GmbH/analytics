@@ -59,6 +59,7 @@ final class SiteSettingsWriteVerifierTest extends FunctionalTestCase
         $verifier = new SiteSettingsWriteVerifier(new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->siteSettingsFactory, $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')), new NullLogger());
 
         $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738168);
         $this->expectExceptionMessageMatches('/"main"/');
 
         $verifier->assertSettingsPersisted($this->buildSite(), ['websiteId' => 'w-123']);
@@ -71,6 +72,7 @@ final class SiteSettingsWriteVerifierTest extends FunctionalTestCase
         $verifier = new SiteSettingsWriteVerifier(new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->siteSettingsFactory, $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')), new NullLogger());
 
         $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738168);
 
         $verifier->assertSettingsPersisted($this->buildSite(), ['websiteId' => 'w-123']);
     }
@@ -82,6 +84,7 @@ final class SiteSettingsWriteVerifierTest extends FunctionalTestCase
         $verifier = new SiteSettingsWriteVerifier(new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->siteSettingsFactory, $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')), new NullLogger());
 
         $this->expectException(AnalyticsApiException::class);
+        $this->expectExceptionCode(1796738168);
 
         $verifier->assertSettingsPersisted($this->buildSite(), ['websiteId' => 'w-123', 'instanceId' => 'i-456']);
     }
@@ -128,6 +131,7 @@ final class SiteSettingsWriteVerifierTest extends FunctionalTestCase
             self::fail('The check must fail');
         } catch (AnalyticsApiException $e) {
             self::assertSame('Cannot write the site data for site "main". Check file system permissions. See the TYPO3 log for details.', $e->getMessage());
+            self::assertSame(1796738167, $e->getCode());
         } finally {
             unset($GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['analytics']['siteDataPath']);
             unlink(Environment::getProjectPath() . '/analytics-data');

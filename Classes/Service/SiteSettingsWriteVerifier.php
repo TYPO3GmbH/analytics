@@ -27,7 +27,7 @@ final readonly class SiteSettingsWriteVerifier implements SiteSettingsWriteVerif
             $this->logger->error('Cannot write the site data. Check file system permissions.', $this->getContext($site));
             throw new AnalyticsApiException(
                 'Cannot write the site data for site "' . $site->getIdentifier() . '". Check file system permissions.' . self::SEE_LOG,
-                0
+                1796738167
             );
         }
     }
@@ -43,7 +43,7 @@ final readonly class SiteSettingsWriteVerifier implements SiteSettingsWriteVerif
             $this->logger->error('The site data does not contain the written values. Check file system permissions.', $this->getContext($site) + ['key' => $key]);
             throw new AnalyticsApiException(
                 'Settings for site "' . $site->getIdentifier() . '" could not be persisted. Check file system permissions.' . self::SEE_LOG,
-                0
+                1796738168
             );
         }
     }

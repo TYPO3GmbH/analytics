@@ -79,7 +79,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -136,7 +136,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -301,7 +301,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -344,7 +344,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -387,7 +387,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -430,7 +430,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -471,7 +471,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -581,7 +581,7 @@ readonly class AnalyticsDataClient implements AnalyticsDataClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
