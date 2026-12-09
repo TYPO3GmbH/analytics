@@ -21,11 +21,12 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
         private ConnectionPool $connectionPool,
         private UriBuilder $uriBuilder,
         private SiteDataStorageInterface $siteDataStorage,
+        private TrackingCodeScript $trackingCodeScript,
     ) {
     }
 
     /**
-     * @return list<array{identifier: string, title: string, pageName: string, domain: string, websiteId: string|null, registered: bool, attachedTo: string, attachable: bool, hostsChanged: bool, status: array<string, mixed>|null, panelClass: string, dashboardUri: string, managePlanUri: string}>
+     * @return list<array{identifier: string, title: string, pageName: string, domain: string, websiteId: string|null, registered: bool, attachedTo: string, attachable: bool, hostsChanged: bool, status: array<string, mixed>|null, panelClass: string, trackingCodeUnusable: bool, dashboardUri: string, managePlanUri: string}>
      * @throws RouteNotFoundException
      * @throws Exception
      */
@@ -57,6 +58,7 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
                 'hostsChanged' => $registered && $this->hostsChanged($site, $attachedTo !== ''),
                 'status' => $status,
                 'panelClass' => $this->resolvePanelClass($status),
+                'trackingCodeUnusable' => $this->isTrackingCodeUnusable($site),
                 'dashboardUri' => $registered ? (string)$this->uriBuilder->buildUriFromRoute(
                     'site_analytics.dashboard',
                     ['siteIdentifier' => $site->getIdentifier()]
@@ -183,6 +185,14 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
         }
 
         return $pageName . ' (' . $siteIdentifier . ')';
+    }
+
+    private function isTrackingCodeUnusable(Site $site): bool
+    {
+        $trackingCode = $this->siteDataStorage->getString($site, 'trackingCode');
+        return $trackingCode !== ''
+            && $this->siteDataStorage->getString($site, 'status') === 'active'
+            && $this->trackingCodeScript->extract($trackingCode) === null;
     }
 
     /** @param array<string, mixed>|null $status */
