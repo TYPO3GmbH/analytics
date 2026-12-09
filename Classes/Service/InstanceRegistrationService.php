@@ -7,7 +7,10 @@ namespace T3G\Analytics\Service;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\UuidV4;
 use T3G\Analytics\Exception\AnalyticsApiException;
+use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
+use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
+use TYPO3\CMS\Core\Locking\Exception as LockingException;
 use TYPO3\CMS\Core\Site\Entity\Site;
 
 readonly class InstanceRegistrationService implements InstanceRegistrationServiceInterface
@@ -18,6 +21,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
         private SiteDataStorageInterface $siteDataStorage,
         private SiteSettingsWriteVerifierInterface $writeGuard,
         private LoggerInterface $logger,
+        private SiteProvisioningLock $provisioningLock,
     ) {
     }
 
@@ -26,12 +30,38 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
      * returned credentials to the site data.
      *
      * @throws AnalyticsApiException when the API call fails or the response is incomplete
+     * @throws SiteProvisioningLockedException when another request registers the site
+     * @throws SiteAlreadyRegisteredException when the site data already contain a websiteId
      */
     public function register(Site $site, string $email): void
     {
         $siteIdentifier = $site->getIdentifier();
 
         $this->writeGuard->assertDirectoryWritable($site);
+
+        try {
+            $websiteId = $this->provisioningLock->run($siteIdentifier, fn (): string => $this->registerWhileLocked($site, $email));
+        } catch (SiteProvisioningLockedException $e) {
+            $this->logger->warning('Registration: another request registers the site.', ['siteIdentifier' => $siteIdentifier]);
+            throw $e;
+        } catch (LockingException $e) {
+            $this->logger->error('Registration: the lock is not available.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
+            throw new AnalyticsApiException('Cannot lock the registration. Check the locking configuration and the file system permissions of var/lock. See the TYPO3 log for details.', null, $e);
+        }
+
+        $this->logger->info('Site successfully registered.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId]);
+    }
+
+    private function registerWhileLocked(Site $site, string $email): string
+    {
+        $siteIdentifier = $site->getIdentifier();
+
+        // Read the disk: another request can have registered the site after this request loaded the site.
+        // getString() also finds a websiteId of version 1.1 and earlier, as the site list does.
+        if (($this->siteDataStorage->loadPersisted($site)['websiteId'] ?? '') !== '' || $this->siteDataStorage->getString($site, 'websiteId') !== '') {
+            $this->logger->warning('Registration: the site is already registered.', ['siteIdentifier' => $siteIdentifier]);
+            throw new SiteAlreadyRegisteredException('The site is already registered.', 1796736949);
+        }
 
         try {
             $data = $this->apiClient->registerInstance($site, $email);
@@ -79,6 +109,6 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
             throw $e;
         }
 
-        $this->logger->info('Site successfully registered.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId]);
+        return $websiteId;
     }
 }
