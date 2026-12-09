@@ -230,6 +230,10 @@
                 <source>Your credits are running low. Add more credits via</source>
                 <target>Ihre Credits werden knapp. Weitere Credits erhalten Sie über</target>
             </trans-unit>
+            <trans-unit id="message.trackingCodeUnusable" resname="message.trackingCodeUnusable">
+                <source>The tracking code has an unknown format. The frontend pages do not contain the tracking code.</source>
+                <target>Der Tracking-Code hat ein unbekanntes Format. Die Frontend-Seiten enthalten den Tracking-Code nicht.</target>
+            </trans-unit>
             <trans-unit id="button.dashboard" resname="button.dashboard">
                 <source>Dashboard</source>
                 <target>Dashboard</target>

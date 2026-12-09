@@ -107,6 +107,9 @@
             <trans-unit id="message.touchpointsLow" resname="message.touchpointsLow">
                 <source>Your credits are running low. Add more credits via</source>
             </trans-unit>
+            <trans-unit id="message.trackingCodeUnusable" resname="message.trackingCodeUnusable">
+                <source>The tracking code has an unknown format. The frontend pages do not contain the tracking code.</source>
+            </trans-unit>
             <trans-unit id="button.dashboard" resname="button.dashboard">
                 <source>Dashboard</source>
             </trans-unit>

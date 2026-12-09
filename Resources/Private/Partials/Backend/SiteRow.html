@@ -5,6 +5,10 @@
 <f:variable name="detailsLabel" value="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.detailsFor', arguments: {0: site.pageName})}" />
 <f:variable name="rowClass" value="" />
 <f:variable name="detailsOpen" value="0" />
+<f:if condition="{site.trackingCodeUnusable}">
+    <f:variable name="rowClass" value="table-warning" />
+    <f:variable name="detailsOpen" value="1" />
+</f:if>
 <f:if condition="{site.status.consumption.warning}">
     <f:variable name="rowClass" value="table-warning" />
     <f:variable name="detailsOpen" value="1" />
@@ -144,6 +148,11 @@
                 </f:if>
             </dl>
 
+            <f:if condition="{site.trackingCodeUnusable}">
+                <div class="alert alert-warning mb-0 tx-analytics-tracking-code-warning">
+                    <f:translate key="LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:message.trackingCodeUnusable" />
+                </div>
+            </f:if>
             <f:if condition="{site.status.consumption.exhausted}">
                 <div class="alert alert-danger mb-0">
                     <f:translate key="LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:message.touchpointsExhausted" />
