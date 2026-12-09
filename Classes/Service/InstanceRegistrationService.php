@@ -46,7 +46,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
             throw $e;
         } catch (LockingException $e) {
             $this->logger->error('Registration: the lock is not available.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
-            throw new AnalyticsApiException('Cannot lock the registration. Check the locking configuration and the file system permissions of var/lock. See the TYPO3 log for details.', null, $e);
+            throw new AnalyticsApiException('Cannot lock the registration. Check the locking configuration and the file system permissions of var/lock. See the TYPO3 log for details.', 1796807259, $e);
         }
 
         $this->logger->info('Site successfully registered.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId]);
