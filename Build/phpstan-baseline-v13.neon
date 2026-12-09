@@ -1,0 +1,31 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Call to method decrypt\(\) on an unknown class TYPO3\\CMS\\Core\\Crypto\\Cipher\\CipherService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../Classes/Service/CipherService.php
+
+		-
+			message: '#^Call to method deriveSharedKeyFromEncryptionKey\(\) on an unknown class TYPO3\\CMS\\Core\\Crypto\\Cipher\\KeyFactory\.$#'
+			identifier: class.notFound
+			count: 2
+			path: ../Classes/Service/CipherService.php
+
+		-
+			message: '#^Call to method encrypt\(\) on an unknown class TYPO3\\CMS\\Core\\Crypto\\Cipher\\CipherService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../Classes/Service/CipherService.php
+
+		-
+			message: '#^Parameter \#1 \$className of static method TYPO3\\CMS\\Core\\Utility\\GeneralUtility\:\:makeInstance\(\) expects class\-string\<TYPO3\\CMS\\Core\\Crypto\\Cipher\\CipherService\>, string given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../Classes/Service/CipherService.php
+
+		-
+			message: '#^Parameter \#1 \$className of static method TYPO3\\CMS\\Core\\Utility\\GeneralUtility\:\:makeInstance\(\) expects class\-string\<TYPO3\\CMS\\Core\\Crypto\\Cipher\\KeyFactory\>, string given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../Classes/Service/CipherService.php

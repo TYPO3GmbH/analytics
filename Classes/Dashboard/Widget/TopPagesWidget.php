@@ -26,6 +26,7 @@ final readonly class TopPagesWidget implements WidgetInterface, AdditionalCssInt
      * @param array{site?: string, days?: int} $options
      */
     public function __construct(
+        /** @phpstan-ignore property.onlyWritten (required by TYPO3 dashboard.widget DI compiler pass) */
         private WidgetConfigurationInterface $configuration,
         private TopPagesServiceInterface $topPagesService,
         private AnalyticsSiteProviderInterface $siteProvider,
