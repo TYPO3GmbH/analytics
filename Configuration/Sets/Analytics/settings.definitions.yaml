@@ -68,10 +68,24 @@ settings:
     default: ''
     category: typo3_analytics
     readonly: true
-  plugin.tx_analytics.settings.attachedHosts:
-    label: 'Whitelisted hosts of the attached site'
-    description: 'Hosts of the site and its languages on the whitelist of the active site. Set automatically on attach. Detach removes these hosts.'
+  plugin.tx_analytics.settings.whitelistedHosts:
+    label: 'Whitelisted hosts of the site'
+    description: 'Hosts of the site and its languages that the extension added to the whitelisted domains. Set automatically on attach and on the status refresh. Detach and the status refresh remove only these hosts.'
     type: stringlist
     default: []
+    category: typo3_analytics
+    readonly: true
+  plugin.tx_analytics.settings.syncedHosts:
+    label: 'Hosts of the site at the last whitelist sync'
+    description: 'Hosts of the site and its languages at the last change of the whitelisted domains. The module compares them with the current hosts. Set automatically.'
+    type: stringlist
+    default: []
+    category: typo3_analytics
+    readonly: true
+  plugin.tx_analytics.settings.primaryHost:
+    label: 'Primary domain of the website'
+    description: 'Host of the site base at the registration. The analytics keep this host as primary domain. Set automatically on registration.'
+    type: string
+    default: ''
     category: typo3_analytics
     readonly: true

@@ -40,6 +40,11 @@
         </td>
         <td class="tx-analytics-site-domain">
             <a href="{site.domain}" target="_blank" rel="noreferrer">{site.domain}</a>
+            <f:if condition="{site.hostsChanged}">
+                <span class="badge badge-warning" title="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.hostsChanged')}">
+                    <f:translate key="LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:badge.hostsChanged" />
+                </span>
+            </f:if>
         </td>
         <td>
             <f:render partial="Backend/SiteStatusBadge" arguments="{site: site}" />
@@ -287,6 +292,11 @@
             </td>
             <td class="tx-analytics-site-domain">
                 <a href="{attachedSite.domain}" target="_blank" rel="noreferrer">{attachedSite.domain}</a>
+                <f:if condition="{attachedSite.hostsChanged}">
+                    <span class="badge badge-warning" title="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.hostsChanged')}">
+                        <f:translate key="LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:badge.hostsChanged" />
+                    </span>
+                </f:if>
             </td>
             <td>
                 <f:render partial="Backend/SiteStatusBadge" arguments="{site: attachedSite}" />
