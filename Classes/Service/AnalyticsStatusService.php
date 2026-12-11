@@ -7,9 +7,12 @@ namespace T3G\Analytics\Service;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 use T3G\Analytics\Exception\AnalyticsApiException;
+use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
+use TYPO3\CMS\Core\Locking\Exception as LockingException;
 use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Site\SiteFinder;
 
 readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
 {
@@ -23,6 +26,9 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         private LoggerInterface $logger,
         private SiteDataStorageInterface $siteDataStorage,
         private SiteSettingsWriteVerifierInterface $writeGuard,
+        private SiteFinder $siteFinder,
+        private InstanceRegistrationServiceInterface $instanceRegistrationService,
+        private SiteProvisioningLock $provisioningLock,
     ) {
     }
 
@@ -63,9 +69,93 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
      * Persists trackingCode and status from a status API response to the site data.
      * Must be called explicitly after a successful status fetch — not on every read.
      *
+     * The attached sites of an active site get the same values, because they track with its tracking code.
+     * An attached site with a different website than the active site keeps its values. See attachAgainWithOtherWebsite().
+     *
      * @param array<string, mixed> $data
      */
     public function syncSiteSettingsFromStatus(Site $site, array $data): void
+    {
+        $this->writeSettingsFromStatus($site, $data);
+        $websiteId = $this->siteDataStorage->getString($site, 'websiteId');
+        foreach ($this->findAttachedSites($site) as $attachedSite) {
+            if ($this->siteDataStorage->getString($attachedSite, 'websiteId') !== $websiteId) {
+                $this->logger->warning(
+                    'syncSiteSettingsFromStatus: the attached site has a different website than the active site. The status refresh of the active site attaches the site again.',
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $site->getIdentifier()]
+                );
+                continue;
+            }
+            $this->writeSettingsToAttachedSite($attachedSite, $site, $websiteId, $data);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function writeSettingsToAttachedSite(Site $attachedSite, Site $activeSite, string $websiteId, array $data): void
+    {
+        $context = ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier()];
+        try {
+            $this->provisioningLock->run($attachedSite->getIdentifier(), function () use ($attachedSite, $activeSite, $websiteId, $data): void {
+                // Read the disk: another request can have detached the site after this request loaded the site.
+                $settings = $this->siteDataStorage->loadPersisted($attachedSite);
+                if (($settings['attachedTo'] ?? '') === $activeSite->getIdentifier() && ($settings['websiteId'] ?? '') === $websiteId) {
+                    $this->writeSettingsFromStatus($attachedSite, $data);
+                }
+            });
+        } catch (SiteProvisioningLockedException) {
+            $this->logger->info('syncSiteSettingsFromStatus: skipped an attached site, another request changes it. The next status refresh of the active site tries again.', $context);
+        } catch (LockingException $e) {
+            $this->logger->error('syncSiteSettingsFromStatus: the lock is not available. Check the locking configuration and the file system permissions of var/lock.', [...$context, 'exception' => $e]);
+        }
+    }
+
+    /**
+     * Moves each attached site with a different website than the active site to the website of the active site.
+     * Only the status refresh calls this method, because it changes the whitelisted domains.
+     *
+     * @return list<string> the identifiers of the sites that the method could not attach again
+     */
+    public function attachAgainWithOtherWebsite(Site $activeSite): array
+    {
+        $websiteId = $this->siteDataStorage->getString($activeSite, 'websiteId');
+        $failed = [];
+        foreach ($this->findAttachedSites($activeSite) as $attachedSite) {
+            if ($this->siteDataStorage->getString($attachedSite, 'websiteId') === $websiteId) {
+                continue;
+            }
+            try {
+                $this->instanceRegistrationService->attachAgain($attachedSite, $activeSite);
+            } catch (AnalyticsApiException|SiteProvisioningLockedException $e) {
+                $this->logger->error(
+                    'attachAgainWithOtherWebsite: the attached site has a different website than the active site. The move to the website of the active site failed.',
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->getMessage()]
+                );
+                $failed[] = $attachedSite->getIdentifier();
+            }
+        }
+        return $failed;
+    }
+
+    /**
+     * @return list<Site>
+     */
+    private function findAttachedSites(Site $activeSite): array
+    {
+        if ($this->siteDataStorage->getString($activeSite, 'attachedTo') !== '') {
+            return [];
+        }
+        return array_values(array_filter(
+            $this->siteFinder->getAllSites(),
+            fn (Site $site): bool => $this->siteDataStorage->getString($site, 'attachedTo') === $activeSite->getIdentifier()
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function writeSettingsFromStatus(Site $site, array $data): void
     {
         $trackingCode = (string)($data['maxPrivacyModeTrackingCode'] ?? '');
         $newStatus = (string)($data['status'] ?? '');

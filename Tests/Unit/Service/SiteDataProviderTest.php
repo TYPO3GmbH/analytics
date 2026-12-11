@@ -19,8 +19,10 @@ use T3G\Analytics\Service\ApiExceptionExtractor;
 use T3G\Analytics\Service\BackendPageAccessCheckerInterface;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataProvider;
 use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
@@ -110,6 +112,9 @@ final class SiteDataProviderTest extends UnitTestCase
             new NullLogger(),
             new SiteDataStorage(new SiteDataConfiguration($this->createConfiguredStub(ExtensionConfiguration::class, ['get' => ''])), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->createMock(SiteFinder::class),
+            $this->createMock(InstanceRegistrationServiceInterface::class),
+            new SiteProvisioningLock(new LockFactory()),
         );
 
         $this->pageAccessChecker = $this->createMock(BackendPageAccessCheckerInterface::class);

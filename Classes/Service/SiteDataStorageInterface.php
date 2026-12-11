@@ -23,6 +23,8 @@ interface SiteDataStorageInterface
         'apiKeyId',
         'apiKey',
         'externalWebsiteId',
+        'attachedTo',
+        'attachedHosts',
     ];
 
     /**

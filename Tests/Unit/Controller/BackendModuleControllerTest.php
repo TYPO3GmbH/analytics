@@ -26,6 +26,7 @@ use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\InstanceRegistrationService;
 use T3G\Analytics\Service\SiteDataNamespaceMigration;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataProvider;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteProvisioningLock;
@@ -151,6 +152,9 @@ final class BackendModuleControllerTest extends UnitTestCase
             new NullLogger(),
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->siteSettingsService, $this->siteSettingsFactory, new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->siteFinder,
+            $this->createMock(InstanceRegistrationServiceInterface::class),
+            new SiteProvisioningLock(new LockFactory()),
         );
         $this->analyticsStatusService = $analyticsStatusService;
 
@@ -170,6 +174,7 @@ final class BackendModuleControllerTest extends UnitTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
             new SiteProvisioningLock(new LockFactory()),
+            $this->createMock(SiteFinder::class),
         );
 
         $expressionBuilder = $this->createMock(ExpressionBuilder::class);
@@ -225,6 +230,7 @@ final class BackendModuleControllerTest extends UnitTestCase
                 $siteDataConfiguration,
                 $this->createMock(SiteWriter::class),
             ),
+            new SiteDataStorage($siteDataConfiguration, $this->siteSettingsService, $this->siteSettingsFactory, new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
         );
     }
 

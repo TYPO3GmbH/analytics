@@ -20,6 +20,11 @@ interface AnalyticsStatusServiceInterface
      */
     public function syncSiteSettingsFromStatus(Site $site, array $data): void;
 
+    /**
+     * @return list<string> the identifiers of the sites that the method could not attach again
+     */
+    public function attachAgainWithOtherWebsite(Site $activeSite): array;
+
     public function getManagePlanUrl(Site $site): ?string;
 
     public function getDashboardUrl(Site $site, bool $watcher = false): ?string;

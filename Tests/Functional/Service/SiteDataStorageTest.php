@@ -152,6 +152,16 @@ final class SiteDataStorageTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function withSeparateFileTheStorageWritesAnEmptyListAsList(): void
+    {
+        $subject = $this->buildSubject(self::DATA_PATH);
+
+        $subject->write($this->site(), ['attachedHosts' => []]);
+
+        self::assertStringContainsString('attachedHosts: []', (string)file_get_contents($this->dataDirectory() . '/main.yaml'));
+    }
+
+    #[Test]
     public function withSeparateFileTheStorageReadsTheWrittenValueInTheSameRequest(): void
     {
         $subject = $this->buildSubject(self::DATA_PATH);
