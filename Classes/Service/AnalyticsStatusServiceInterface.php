@@ -25,6 +25,11 @@ interface AnalyticsStatusServiceInterface
      */
     public function attachAgainWithOtherWebsite(Site $activeSite): array;
 
+    /**
+     * @return list<string> the identifiers of the sites whose whitelisted hosts the method could not synchronize
+     */
+    public function syncWhitelistedHosts(Site $activeSite): array;
+
     public function getManagePlanUrl(Site $site): ?string;
 
     public function getDashboardUrl(Site $site, bool $watcher = false): ?string;

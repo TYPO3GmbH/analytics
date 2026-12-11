@@ -97,6 +97,8 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
                 'websiteId' => $websiteId,
                 'instanceId' => $instanceId,
                 'instanceSecret' => $encryptedSecret,
+                // The registration sends the site base: the API keeps its host as primary domain of the website.
+                'primaryHost' => SiteAttachment::normalizeHost($site->getBase()->getHost()),
             ]);
         } catch (SiteConfigurationWriteException $e) {
             $this->logger->error('Registration: writeSettings threw.', ['siteIdentifier' => $siteIdentifier, 'location' => $this->siteDataStorage->getLocation($site), 'exception' => $e->getMessage()]);
@@ -117,7 +119,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
      * Settings of the target site that the attached site copies. The site then tracks into
      * the website of the target and reads its analytics with the same credentials.
      */
-    private const ATTACHED_SETTINGS = ['websiteId', 'instanceId', 'instanceSecret', 'externalWebsiteId', 'apiKeyId', 'apiKey', 'trackingCode', 'status'];
+    private const ATTACHED_SETTINGS = ['websiteId', 'instanceId', 'instanceSecret', 'externalWebsiteId', 'apiKeyId', 'apiKey', 'trackingCode', 'status', 'primaryHost'];
 
     public function attach(Site $site, Site $target): void
     {
@@ -150,7 +152,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
                 $removed[] = $host;
             }
             // The storage cannot remove a value, so detach writes empty values.
-            $this->writeSettings($site, [...array_fill_keys(self::ATTACHED_SETTINGS, ''), 'attachedTo' => '', 'attachedHosts' => []], ['attachedTo' => '']);
+            $this->writeSettings($site, [...array_fill_keys(self::ATTACHED_SETTINGS, ''), 'attachedTo' => '', 'whitelistedHosts' => [], 'syncedHosts' => []], ['attachedTo' => '']);
         } catch (AnalyticsApiException $e) {
             $this->logger->error('Detach failed.', ['siteIdentifier' => $attachment->siteIdentifier, 'reason' => $e->reason]);
             $this->rollBack('Detach', $attachment, $removed, fn (string $host) => $this->apiClient->addWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host));
@@ -218,11 +220,13 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
 
         $this->writeGuard->assertDirectoryWritable($site);
 
-        $attachment = new Attachment($site->getIdentifier(), $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $site->getIdentifier()), SiteAttachment::hosts($site));
+        // The API rejects the primary domain of the website, so the site does not send it.
+        $hosts = SiteAttachment::whitelistHosts($site, SiteAttachment::primaryHost($site, (string)($targetData['primaryHost'] ?? ''), true));
+        $attachment = new Attachment($site->getIdentifier(), $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $site->getIdentifier()), $hosts);
         $added = [];
         $stored = [];
         try {
-            $whitelisted = array_map(strtolower(...), $this->apiClient->listWhitelistedDomains($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret));
+            $whitelisted = array_map(SiteAttachment::normalizeHost(...), $this->apiClient->listWhitelistedDomains($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret));
             foreach ($attachment->hosts as $host) {
                 if (in_array($host, $whitelisted, true)) {
                     if (in_array($host, $ownedHosts, true)) {
@@ -239,7 +243,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
             foreach (self::ATTACHED_SETTINGS as $key) {
                 $copied[$key] = $targetData[$key] ?? '';
             }
-            $this->writeSettings($site, [...$copied, 'attachedTo' => $target->getIdentifier(), 'attachedHosts' => $stored], ['websiteId' => $websiteId]);
+            $this->writeSettings($site, [...$copied, 'attachedTo' => $target->getIdentifier(), 'whitelistedHosts' => $stored, 'syncedHosts' => $hosts], ['websiteId' => $websiteId]);
         } catch (AnalyticsApiException $e) {
             $this->logger->error($action . ' failed.', ['siteIdentifier' => $attachment->siteIdentifier, 'target' => $target->getIdentifier(), 'reason' => $e->reason]);
             $this->rollBack($action, $attachment, $added, fn (string $host) => $this->apiClient->removeWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host));
@@ -268,9 +272,90 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
             throw new AnalyticsApiException('The attached site has no analytics credentials.', 1796817230);
         }
         // Attach stores the hosts that it added. Without stored hosts, detach removes only the settings.
-        $hosts = array_values(array_filter(array_map('strval', (array)($settings['attachedHosts'] ?? [])), static fn (string $host): bool => $host !== ''));
+        return new Attachment($siteIdentifier, $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $siteIdentifier), self::storedHosts($settings, 'whitelistedHosts'));
+    }
 
-        return new Attachment($siteIdentifier, $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $siteIdentifier), $hosts);
+    /**
+     * @param array<string, mixed> $settings
+     * @return list<string>
+     */
+    private static function storedHosts(array $settings, string $key): array
+    {
+        return array_values(array_unique(array_filter(array_map(static fn (mixed $host): string => SiteAttachment::normalizeHost((string)$host), (array)($settings[$key] ?? [])), static fn (string $host): bool => $host !== '')));
+    }
+
+    public function syncWhitelistedHosts(Site $site, array $hostsOfOtherSites = []): void
+    {
+        $this->runLocked('Whitelist sync', $site, fn () => $this->syncWhitelistedHostsWhileLocked($site, $hostsOfOtherSites));
+    }
+
+    /**
+     * Adds the hosts of the site that are not on the whitelist. Removes the hosts that the
+     * extension added and that the site no longer has. A host that was on the whitelist before
+     * stays there. A host that another site of the website needs also stays there.
+     *
+     * @param list<string> $hostsOfOtherSites
+     * @throws AnalyticsApiException
+     */
+    private function syncWhitelistedHostsWhileLocked(Site $site, array $hostsOfOtherSites): void
+    {
+        $siteIdentifier = $site->getIdentifier();
+        // Read the disk: another request can have detached the site after this request loaded the site.
+        $settings = $this->loadActiveSiteData($site);
+        $websiteId = (string)($settings['websiteId'] ?? '');
+        if ($websiteId === '') {
+            return;
+        }
+        $instanceId = (string)($settings['instanceId'] ?? '');
+        $encryptedSecret = (string)($settings['instanceSecret'] ?? '');
+        if ($instanceId === '' || $encryptedSecret === '') {
+            throw new AnalyticsApiException('The site has no analytics credentials.', 1796893511);
+        }
+
+        $attached = (string)($settings['attachedTo'] ?? '') !== '';
+        $hosts = SiteAttachment::whitelistHosts($site, SiteAttachment::primaryHost($site, (string)($settings['primaryHost'] ?? ''), $attached));
+        $owned = self::storedHosts($settings, 'whitelistedHosts');
+        // The site keeps a host that another site of the website needs. It removes the host when the other site no longer needs it.
+        $kept = array_values(array_intersect(array_diff($owned, $hosts), $hostsOfOtherSites));
+        $obsolete = array_values(array_diff($owned, $hosts, $kept));
+        if ($hosts === [] && $obsolete === []) {
+            if (self::storedHosts($settings, 'syncedHosts') !== [] || $owned !== $kept) {
+                $this->writeSettings($site, ['whitelistedHosts' => $kept, 'syncedHosts' => []], ['websiteId' => $websiteId, 'whitelistedHosts' => $kept, 'syncedHosts' => []]);
+            }
+            return;
+        }
+        $attachment = new Attachment($siteIdentifier, $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $siteIdentifier), $hosts);
+
+        $added = [];
+        try {
+            $whitelisted = array_map(SiteAttachment::normalizeHost(...), $this->apiClient->listWhitelistedDomains($websiteId, $instanceId, $attachment->instanceSecret));
+            $missing = array_values(array_diff($hosts, $whitelisted));
+            if ($obsolete !== [] || $missing !== []) {
+                $this->writeGuard->assertDirectoryWritable($site);
+            }
+            foreach ($obsolete as $host) {
+                if ($this->apiClient->removeWhitelistedDomain($websiteId, $instanceId, $attachment->instanceSecret, $host) === WhitelistRemoval::WebsiteNotFound) {
+                    throw new AnalyticsApiException('The website of the site does not exist.', 1796893512);
+                }
+            }
+            foreach ($missing as $host) {
+                // Before the request: a lost answer can hide a host that the API added.
+                $added[] = $host;
+                $this->apiClient->addWhitelistedDomain($websiteId, $instanceId, $attachment->instanceSecret, $host);
+            }
+            $stored = array_values(array_unique([...array_intersect($owned, $hosts), ...$kept, ...$added]));
+            if ($stored !== $owned || $hosts !== self::storedHosts($settings, 'syncedHosts')) {
+                $this->writeSettings($site, ['whitelistedHosts' => $stored, 'syncedHosts' => $hosts], ['websiteId' => $websiteId, 'whitelistedHosts' => $stored, 'syncedHosts' => $hosts]);
+            }
+        } catch (AnalyticsApiException $e) {
+            $this->logger->error('Whitelist sync failed.', ['siteIdentifier' => $siteIdentifier, 'reason' => $e->reason]);
+            $this->rollBack('Whitelist sync', $attachment, $added, fn (string $host) => $this->apiClient->removeWhitelistedDomain($websiteId, $instanceId, $attachment->instanceSecret, $host));
+            throw $e;
+        }
+
+        if ($obsolete !== [] || $added !== []) {
+            $this->logger->info('Whitelisted hosts synchronized.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId, 'added' => $added, 'removed' => $obsolete]);
+        }
     }
 
     /**
@@ -340,7 +425,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
      * Writes the site data and reads it back from the file.
      *
      * @param array<string, mixed> $values
-     * @param array<string, string> $expected
+     * @param array<string, mixed> $expected
      * @throws AnalyticsApiException
      */
     private function writeSettings(Site $site, array $values, array $expected): void

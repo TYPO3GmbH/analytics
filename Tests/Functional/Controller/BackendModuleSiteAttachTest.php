@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use T3G\Analytics\Command\SyncWhitelistedHostsCommand;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Controller\BackendModuleController;
 use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
@@ -86,7 +89,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         'trackingCode' => '',
         'status' => '',
         'attachedTo' => '',
-        'attachedHosts' => [],
+        'whitelistedHosts' => [],
+        'syncedHosts' => [],
     ];
 
     protected array $configurationToUseInTestInstance = [
@@ -160,16 +164,31 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
                 $this->makeSettingsReadOnly($this->readOnlySiteAfterWhitelistPost);
                 $this->readOnlySiteAfterWhitelistPost = '';
             }
+            $websiteId = str_contains($path, '/website/') ? explode('/', substr($path, strpos($path, '/website/') + 9))[0] : '';
+            if ($websiteId !== '' && $this->whitelistErrorStatus === 0 && str_contains($path, '/whitelisted-domains')) {
+                if ($request->getMethod() === 'POST' && ($this->rejectedHost === '' || !str_contains((string)$request->getBody(), '"' . $this->rejectedHost . '"'))) {
+                    $domain = json_decode((string)$request->getBody(), true, 512, JSON_THROW_ON_ERROR)['domain'];
+                    $this->whitelistedDomains[$websiteId] = array_values(array_unique([...$this->whitelistedDomains[$websiteId] ?? [], $domain]));
+                } elseif ($request->getMethod() === 'DELETE' && $this->deleteErrorStatus === 0) {
+                    $domain = rawurldecode(substr($path, strrpos($path, '/') + 1));
+                    $this->whitelistedDomains[$websiteId] = array_values(array_diff($this->whitelistedDomains[$websiteId] ?? [], [$domain]));
+                }
+            }
             return Create::promiseFor(match (true) {
                 $this->whitelistErrorStatus !== 0 && str_contains($path, '/whitelisted-domains') => new Response($this->whitelistErrorStatus, [], '{"detail":"error"}'),
                 $this->rejectedHost !== '' && $request->getMethod() === 'POST' && str_contains((string)$request->getBody(), '"' . $this->rejectedHost . '"') => new Response(400, [], '{"detail":"error"}'),
                 $request->getMethod() === 'GET' && str_ends_with($path, '/whitelisted-domains') => new Response(200, [], json_encode([
-                    'domains' => $this->whitelistedDomains[explode('/', substr($path, strpos($path, '/website/') + 9))[0]] ?? [],
+                    'domains' => $this->whitelistedDomains[$websiteId] ?? [],
                 ], JSON_THROW_ON_ERROR)),
                 $request->getMethod() === 'POST' && str_ends_with($path, '/whitelisted-domains') => new Response(200, [], json_encode([
-                    'domains' => [json_decode((string)$request->getBody(), true, 512, JSON_THROW_ON_ERROR)['domain']],
+                    'domains' => $this->whitelistedDomains[$websiteId] ?? [],
                 ], JSON_THROW_ON_ERROR)),
                 $this->deleteErrorStatus !== 0 && $request->getMethod() === 'DELETE' => new Response($this->deleteErrorStatus, [], '{"detail":"error"}'),
+                str_ends_with($path, '/auth/register/instance') => new Response(200, [], json_encode([
+                    'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID,
+                    'instanceId' => AnalyticsIds::INSTANCE_ID,
+                    'instanceSecret' => 'test-instance-secret',
+                ], JSON_THROW_ON_ERROR)),
                 str_contains($path, '/dashboard-url/') => new Response(200, [], '{"dashboardUrl":"https://dashboard.example.com/?intpc_token=test-token"}'),
                 $request->getMethod() === 'DELETE' => new Response(204),
                 $request->getMethod() === 'POST' && str_contains($path, '/api-keys/') => new Response(200, [], json_encode(['apiKeyId' => AnalyticsIds::OTHER_API_KEY_ID, 'apiKey' => 'new-api-key'], JSON_THROW_ON_ERROR)),
@@ -195,7 +214,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         $this->importCSVDataSet(__DIR__ . '/Fixtures/site_attach.csv');
         $this->writeSite('site-main', 1, [...$this->credentials, 'customSetting' => 'main']);
         $this->writeSite('site-second', 2, ['customSetting' => 'second']);
-        $this->writeSite('site-attached', 3, [...$this->credentials, 'attachedTo' => 'site-main', 'attachedHosts' => ['site-attached.example.com'], 'customSetting' => 'attached']);
+        $this->writeSite('site-attached', 3, [...$this->credentials, 'attachedTo' => 'site-main', 'whitelistedHosts' => ['site-attached.example.com'], 'syncedHosts' => ['site-attached.example.com'], 'customSetting' => 'attached']);
+        $this->whitelistedDomains[AnalyticsIds::WEBSITE_ID] = ['site-attached.example.com'];
         $this->writeSite('site-no-host', 4, [], '/');
         $this->writeSite('site-orphan', 5, [...$this->credentials, 'attachedTo' => 'site-removed']);
         $this->writeSite('site-shared-a', 6, [], 'https://example.org/a/');
@@ -282,7 +302,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
         $domains = array_map(static fn (RequestInterface $request): string => json_decode((string)$request->getBody(), true)['domain'], $this->requestsTo('POST', '/whitelisted-domains'));
         self::assertSame(['site-languages.example.com', 'site-languages.example.de'], $domains);
-        self::assertSame(['site-languages.example.com', 'site-languages.example.de'], $this->localSettings('site-languages')['attachedHosts'] ?? null);
+        self::assertSame(['site-languages.example.com', 'site-languages.example.de'], $this->localSettings('site-languages')['whitelistedHosts'] ?? null);
     }
 
     #[Test]
@@ -311,7 +331,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
         $domains = array_map(static fn (RequestInterface $request): string => json_decode((string)$request->getBody(), true)['domain'], $this->requestsTo('POST', '/whitelisted-domains'));
         self::assertSame(['site-languages.example.com'], $domains);
-        self::assertSame(['site-languages.example.com'], $this->localSettings('site-languages')['attachedHosts'] ?? null);
+        self::assertSame(['site-languages.example.com'], $this->localSettings('site-languages')['whitelistedHosts'] ?? null);
     }
 
     #[Test]
@@ -489,7 +509,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         // The hosts from the time of the attach count, not the current languages of the site.
         $this->writeLocalSettings('site-attached', [
             ...$this->localSettings('site-attached'),
-            'attachedHosts' => ['site-attached.example.com', 'site-attached.example.de'],
+            'whitelistedHosts' => ['site-attached.example.com', 'site-attached.example.de'],
         ]);
         $this->setUpBackendUser(self::MANAGER);
 
@@ -505,7 +525,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     public function detachWithoutStoredHostsRemovesOnlyTheSettings(): void
     {
         $settings = $this->localSettings('site-attached');
-        unset($settings['attachedHosts']);
+        unset($settings['whitelistedHosts']);
         $this->writeLocalSettings('site-attached', $settings);
         $this->setUpBackendUser(self::MANAGER);
 
@@ -723,6 +743,260 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertSame($this->credentials['apiKey'], $settings['apiKey'] ?? null);
     }
 
+    /** Whitelist sync */
+
+    #[Test]
+    public function statusRefreshAddsANewLanguageDomainOfAnAttachedSiteToTheWhitelist(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-attached.example.de/');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        $postRequests = $this->requestsTo('POST', '/whitelisted-domains');
+        self::assertCount(1, $postRequests);
+        self::assertSame('{"domain":"site-attached.example.de"}', (string)$postRequests[0]->getBody());
+        $settings = $this->localSettings('site-attached');
+        self::assertSame(['site-attached.example.com', 'site-attached.example.de'], $settings['whitelistedHosts'] ?? null);
+        self::assertSame(['site-attached.example.com', 'site-attached.example.de'], $settings['syncedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshRemovesOnlyTheHostsThatTheExtensionAddedAndThatTheSiteNoLongerHas(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', [
+            ...$this->localSettings('site-attached'),
+            'whitelistedHosts' => ['site-attached.example.com', 'old.example.com'],
+            'syncedHosts' => ['site-attached.example.com', 'old.example.com'],
+        ]);
+        $this->whitelistedDomains[AnalyticsIds::WEBSITE_ID] = ['site-attached.example.com', 'old.example.com', 'manual.example.com'];
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertCount(1, $this->requestsTo('DELETE', '/whitelisted-domains/old.example.com'));
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains/manual.example.com'));
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+        self::assertSame(['site-attached.example.com', 'manual.example.com'], $this->whitelistedDomains[AnalyticsIds::WEBSITE_ID]);
+        $settings = $this->localSettings('site-attached');
+        self::assertSame(['site-attached.example.com'], $settings['whitelistedHosts'] ?? null);
+        self::assertSame(['site-attached.example.com'], $settings['syncedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshDoesNotTakeOverAHostThatWasOnTheWhitelistBefore(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'whitelistedHosts' => [], 'syncedHosts' => []]);
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains'));
+        $settings = $this->localSettings('site-attached');
+        self::assertArrayNotHasKey('whitelistedHosts', $settings);
+        self::assertSame(['site-attached.example.com'], $settings['syncedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshAddsTheLanguageDomainsOfAnActiveSiteButNotTheHostOfItsBase(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->changeSiteConfiguration('site-main', 1, 'https://site-main.example.de/');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        $postRequests = $this->requestsTo('POST', '/whitelisted-domains');
+        self::assertCount(1, $postRequests);
+        self::assertSame('{"domain":"site-main.example.de"}', (string)$postRequests[0]->getBody());
+        self::assertStringContainsString('/website/' . AnalyticsIds::WEBSITE_ID . '/', $postRequests[0]->getUri()->getPath());
+        $settings = $this->localSettings('site-main');
+        self::assertSame(['site-main.example.de'], $settings['whitelistedHosts'] ?? null);
+        self::assertSame(['site-main.example.de'], $settings['syncedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshMakesNoWhitelistRequestForAnActiveSiteWithoutOtherHosts(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', self::DETACHED_SITE_DATA + ['customSetting' => 'attached']);
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('GET', '/whitelisted-domains'));
+    }
+
+    #[Test]
+    public function statusRefreshReportsAFailedWhitelistSyncAndRollsBackTheAddedHosts(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-attached.example.de/');
+        $this->makeSettingsReadOnly('site-attached');
+
+        $response = $this->withoutWriteWarnings(fn (): ResponseInterface => $this->refreshStatus('site-main'));
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertStringContainsString('could not update the whitelisted domains of these sites: site-attached', (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'), 'The site data cannot be written, so the sync changes nothing.');
+        self::assertSame(['site-attached.example.com'], $this->whitelistedDomains[AnalyticsIds::WEBSITE_ID]);
+    }
+
+    #[Test]
+    public function statusRefreshRemovesTheAddedHostAgainWhenTheSiteDataCannotBeWrittenAfterwards(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-attached.example.de/');
+        $this->readOnlySiteAfterWhitelistPost = 'site-attached';
+
+        $response = $this->withoutWriteWarnings(fn (): ResponseInterface => $this->refreshStatus('site-main'));
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertCount(1, $this->requestsTo('POST', '/whitelisted-domains'));
+        self::assertCount(1, $this->requestsTo('DELETE', '/whitelisted-domains/site-attached.example.de'));
+        self::assertSame(['site-attached.example.com'], $this->whitelistedDomains[AnalyticsIds::WEBSITE_ID]);
+    }
+
+    #[Test]
+    public function siteListMarksTheSitesWhoseDomainsChangedUntilTheStatusRefresh(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-attached.example.de/');
+        $badge = '//tbody[.//code[text()="site-main"]]//tr[.//code[text()="%s"]]//td[contains(@class, "tx-analytics-site-domain")]//span[contains(@class, "badge-warning")]';
+
+        $xpath = $this->renderSiteList();
+
+        self::assertSame(1, $xpath->query(sprintf($badge, 'site-attached'))->length);
+        self::assertSame(0, $xpath->query(sprintf($badge, 'site-main'))->length);
+
+        $this->refreshStatus('site-main');
+        $this->get(SiteFinder::class)->getAllSites(false);
+
+        self::assertSame(0, $this->renderSiteList()->query(sprintf($badge, 'site-attached'))->length);
+    }
+
+    #[Test]
+    public function registrationAddsTheLanguageDomainsOfTheSiteToTheWhitelist(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+
+        $response = $this->get(BackendModuleController::class)->registerAction(
+            $this->buildPostRequest(['siteIdentifier' => 'site-languages', 'email' => 'manager@example.com'])
+        );
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        $postRequests = $this->requestsTo('POST', '/whitelisted-domains');
+        self::assertCount(1, $postRequests);
+        self::assertSame('{"domain":"site-languages.example.de"}', (string)$postRequests[0]->getBody());
+        self::assertStringContainsString('/website/' . AnalyticsIds::OTHER_WEBSITE_ID . '/', $postRequests[0]->getUri()->getPath());
+        self::assertSame(['site-languages.example.de'], $this->localSettings('site-languages')['whitelistedHosts'] ?? null);
+        self::assertSame('site-languages.example.com', $this->localSettings('site-languages')['primaryHost'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshAddsTheNewBaseHostOfAnActiveSiteAndNotItsPrimaryDomain(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-main', [...$this->localSettings('site-main'), 'primaryHost' => 'site-main.example.com']);
+        $this->changeSiteConfiguration('site-main', 1, 'https://site-main.example.com/de/', 'https://www.site-main.example.com/');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        $postRequests = $this->requestsTo('POST', '/whitelisted-domains');
+        self::assertCount(1, $postRequests);
+        self::assertSame('{"domain":"www.site-main.example.com"}', (string)$postRequests[0]->getBody());
+        self::assertSame(['www.site-main.example.com'], $this->localSettings('site-main')['whitelistedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshKeepsAHostOfAnAttachedSiteThatTheActiveSiteNowNeeds(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->changeSiteConfiguration('site-attached', 3, 'https://shop.example.com/');
+        $this->refreshStatus('site-main');
+        self::assertContains('shop.example.com', $this->localSettings('site-attached')['whitelistedHosts'] ?? []);
+
+        $this->changeSiteConfiguration('site-main', 1, 'https://shop.example.com/');
+        $this->changeSiteConfiguration('site-attached', 3, null);
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('DELETE', '/whitelisted-domains/shop.example.com'));
+        self::assertContains('shop.example.com', $this->whitelistedDomains[AnalyticsIds::WEBSITE_ID]);
+        self::assertSame(['site-attached.example.com', 'shop.example.com'], $this->localSettings('site-attached')['whitelistedHosts'] ?? null);
+
+        $this->changeSiteConfiguration('site-main', 1, null);
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertCount(1, $this->requestsTo('DELETE', '/whitelisted-domains/shop.example.com'));
+        self::assertSame(['site-attached.example.com'], $this->localSettings('site-attached')['whitelistedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function statusRefreshSkipsHostsThatTheApiDoesNotAccept(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'primaryHost' => 'site-main.example.com']);
+        $this->changeSiteConfiguration('site-attached', 3, 'https://intranet/');
+        $this->changeSiteConfiguration('site-main', 1, 'https://127.0.0.1/');
+
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
+
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-main.example.com/de/');
+        $response = $this->refreshStatus('site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'), 'The primary domain of the website does not go on the whitelist.');
+    }
+
+    #[Test]
+    public function commandSynchronizesTheWhitelistedHostsOfAllActiveSites(): void
+    {
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-attached.example.de/');
+        $tester = new CommandTester($this->get(SyncWhitelistedHostsCommand::class));
+
+        $exitCode = $tester->execute([]);
+
+        self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
+        $postRequests = $this->requestsTo('POST', '/whitelisted-domains');
+        self::assertCount(1, $postRequests);
+        self::assertSame('{"domain":"site-attached.example.de"}', (string)$postRequests[0]->getBody());
+        self::assertSame(['site-attached.example.com', 'site-attached.example.de'], $this->localSettings('site-attached')['whitelistedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function commandFailsWhenTheWhitelistRejectsAHost(): void
+    {
+        $this->changeSiteConfiguration('site-attached', 3, 'https://site-attached.example.de/');
+        $this->rejectedHost = 'site-attached.example.de';
+        $tester = new CommandTester($this->get(SyncWhitelistedHostsCommand::class));
+
+        $exitCode = $tester->execute(['site' => 'site-main']);
+
+        self::assertSame(Command::FAILURE, $exitCode);
+        self::assertStringContainsString('site-attached', $tester->getDisplay());
+        self::assertSame(['site-attached.example.com'], $this->localSettings('site-attached')['whitelistedHosts'] ?? null);
+    }
+
+    #[Test]
+    public function commandRejectsASiteThatIsNotActive(): void
+    {
+        $tester = new CommandTester($this->get(SyncWhitelistedHostsCommand::class));
+
+        self::assertSame(Command::INVALID, $tester->execute(['site' => 'site-attached']));
+        self::assertSame(Command::INVALID, $tester->execute(['site' => 'site-unknown']));
+        self::assertSame([], $this->requestsTo('GET', '/whitelisted-domains'));
+    }
+
     /** Status */
 
     #[Test]
@@ -768,6 +1042,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
 
         $response = $this->refreshStatus('site-main');
 
@@ -779,7 +1055,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertCount(1, $postRequests);
         self::assertStringContainsString('/website/' . AnalyticsIds::WEBSITE_ID . '/', $postRequests[0]->getUri()->getPath());
         self::assertEquals(
-            [...$this->localSettings('site-main'), 'customSetting' => 'attached', 'attachedTo' => 'site-main', 'attachedHosts' => ['site-attached.example.com']],
+            [...$this->localSettings('site-main'), 'customSetting' => 'attached', 'attachedTo' => 'site-main', 'whitelistedHosts' => ['site-attached.example.com'], 'syncedHosts' => ['site-attached.example.com']],
             $this->localSettings('site-attached')
         );
     }
@@ -789,6 +1065,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->rejectedHost = 'site-attached.example.com';
 
         $response = $this->refreshStatus('site-main');
@@ -811,6 +1089,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->whitelistedDomains = [AnalyticsIds::WEBSITE_ID => ['site-attached.example.com']];
 
         $response = $this->refreshStatus('site-main');
@@ -819,7 +1099,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertSame([], $this->requestsTo('POST', '/whitelisted-domains'));
         self::assertSame(AnalyticsIds::WEBSITE_ID, $this->localSettings('site-attached')['websiteId'] ?? null);
         // A later detach removes the host from the new website.
-        self::assertSame(['site-attached.example.com'], $this->localSettings('site-attached')['attachedHosts'] ?? null);
+        self::assertSame(['site-attached.example.com'], $this->localSettings('site-attached')['whitelistedHosts'] ?? null);
     }
 
     #[Test]
@@ -827,6 +1107,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $attachedSettings = [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID];
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->writeLocalSettings('site-attached', $attachedSettings);
         $this->readOnlySiteAfterWhitelistPost = 'site-attached';
 
@@ -844,13 +1126,15 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->deleteErrorStatus = 500;
 
         $response = $this->refreshStatus('site-main');
 
         self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
         self::assertSame(AnalyticsIds::WEBSITE_ID, $this->localSettings('site-attached')['websiteId'] ?? null);
-        self::assertSame(['site-attached.example.com'], $this->localSettings('site-attached')['attachedHosts'] ?? null);
+        self::assertSame(['site-attached.example.com'], $this->localSettings('site-attached')['whitelistedHosts'] ?? null);
     }
 
     #[Test]
@@ -858,6 +1142,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $attachedSettings = [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID];
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->writeLocalSettings('site-attached', $attachedSettings);
         $this->removeApiKey('site-attached');
         unset($attachedSettings['apiKeyId'], $attachedSettings['apiKey']);
@@ -909,7 +1195,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $site = $this->get(SiteFinder::class)->getSiteByIdentifier('site-second');
         $target = $this->get(SiteFinder::class)->getSiteByIdentifier('site-main');
-        $this->writeLocalSettings('site-second', [...$this->credentials, 'attachedTo' => 'site-main', 'attachedHosts' => ['site-second.example.com'], 'customSetting' => 'second']);
+        $this->writeLocalSettings('site-second', [...$this->credentials, 'attachedTo' => 'site-main', 'whitelistedHosts' => ['site-second.example.com'], 'customSetting' => 'second']);
 
         try {
             $this->get(InstanceRegistrationServiceInterface::class)->attach($site, $target);
@@ -981,7 +1267,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     public function attachActionReturnsConflictWhenAnotherRequestAttachedTheSite(bool $whileThisRequestRuns): void
     {
         $this->setUpBackendUser(self::MANAGER);
-        $this->writeSiteDataInOtherRequest('site-second', [...$this->credentials, 'attachedTo' => 'site-main', 'attachedHosts' => ['site-second.example.com']], $whileThisRequestRuns);
+        $this->writeSiteDataInOtherRequest('site-second', [...$this->credentials, 'attachedTo' => 'site-main', 'whitelistedHosts' => ['site-second.example.com']], $whileThisRequestRuns);
 
         $response = $this->attach('site-second', 'site-main');
 
@@ -1015,6 +1301,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->writeSiteDataInOtherRequest('site-attached', self::DETACHED_SITE_DATA);
 
         $response = $this->refreshStatus('site-main');
@@ -1030,6 +1318,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $this->setUpBackendUser(self::MANAGER);
         $this->writeLocalSettings('site-attached', [...$this->localSettings('site-attached'), 'websiteId' => AnalyticsIds::OTHER_WEBSITE_ID]);
+        // The host of the site is on the whitelist of the other website.
+        $this->whitelistedDomains = [AnalyticsIds::OTHER_WEBSITE_ID => ['site-attached.example.com']];
         $this->lockInOtherRequest('site-attached');
 
         $response = $this->refreshStatus('site-main');
@@ -1043,8 +1333,8 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         $response = $this->refreshStatus('site-main');
 
         self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
-        // GET and POST for the new website, DELETE for the old website
-        self::assertSame([true, true, true], $this->lockStatesDuringWhitelistRequests);
+        // GET and POST for the new website, DELETE for the old website, GET of the whitelist sync
+        self::assertSame([true, true, true, true], $this->lockStatesDuringWhitelistRequests);
         self::assertSame(AnalyticsIds::WEBSITE_ID, $this->localSettings('site-attached')['websiteId'] ?? null);
         self::assertSame('site-main', $this->localSettings('site-attached')['attachedTo'] ?? null);
     }
@@ -1358,7 +1648,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     {
         $siteData = [];
         foreach (SiteDataStorageInterface::KEYS as $key) {
-            $siteData[$key] = $settings[$key] ?? ($key === 'attachedHosts' ? [] : '');
+            $siteData[$key] = $settings[$key] ?? (in_array($key, ['whitelistedHosts', 'syncedHosts'], true) ? [] : '');
             unset($settings[$key]);
         }
         $this->get(SiteWriter::class)->writeSettings($siteIdentifier, $settings);
@@ -1477,6 +1767,26 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     /**
      * @param array<string, mixed> $settings
      */
+    /**
+     * Writes the site configuration again, as a deployment does. The site data stay.
+     */
+    private function changeSiteConfiguration(string $identifier, int $rootPageId, ?string $germanBase, ?string $base = null): void
+    {
+        $languages = [
+            ['languageId' => 0, 'title' => 'English', 'locale' => 'en_US.UTF-8', 'base' => '/', 'enabled' => true],
+        ];
+        if ($germanBase !== null) {
+            $languages[] = ['languageId' => 1, 'title' => 'German', 'locale' => 'de_DE.UTF-8', 'base' => $germanBase, 'enabled' => true];
+        }
+        $this->get(SiteWriter::class)->write($identifier, [
+            'rootPageId' => $rootPageId,
+            'base' => $base ?? 'https://' . $identifier . '.example.com/',
+            'dependencies' => ['t3g/analytics'],
+            'languages' => $languages,
+        ]);
+        $this->get(SiteFinder::class)->getAllSites(false);
+    }
+
     private function writeSite(string $identifier, int $rootPageId, array $settings, ?string $base = null, ?string $germanBase = null): void
     {
         $languages = [

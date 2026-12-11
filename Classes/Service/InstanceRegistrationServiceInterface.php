@@ -49,4 +49,16 @@ interface InstanceRegistrationServiceInterface
      * @throws SiteProvisioningLockedException when another request changes the site
      */
     public function attachAgain(Site $site, Site $target): void;
+
+    /**
+     * Brings the whitelist of the website in line with the current hosts of the site: adds the
+     * missing hosts and removes the hosts that the extension added and that the site no longer
+     * has. The website of an active site keeps the host of the base at the registration as its primary domain.
+     * Does nothing for a site without a website.
+     *
+     * @param list<string> $hostsOfOtherSites the hosts that the other sites of the website need; the method does not remove them
+     * @throws AnalyticsApiException when the site has no credentials or the API call fails
+     * @throws SiteProvisioningLockedException when another request changes the site
+     */
+    public function syncWhitelistedHosts(Site $site, array $hostsOfOtherSites = []): void;
 }
