@@ -57,6 +57,13 @@ do not show the visits on other domains of the analytics, for example on a
     domains, the widgets of both sites show the data of both domains. Do not
     attach a site with such a domain. Register the site as a new site.
 
+    The URL of a page can also contain the domain of another site in a
+    parameter, for example in a return URL. The widgets of that other site
+    then also count this page.
+
+A site that shares its analytics with other sites must have a domain in its
+base. Without a domain, the widgets of the site show no data.
+
 The :guilabel:`Show in Analytics` link of a widget works like this:
 
 -   For an active site, the link opens the dashboard of this site. The widget

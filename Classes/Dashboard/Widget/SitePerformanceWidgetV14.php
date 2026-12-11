@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Dashboard\Widget;
 
-use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Dashboard\DashboardPeriods;
 use T3G\Analytics\Service\AnalyticsSiteProviderInterface;
+use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Service\SitePerformanceServiceInterface;
 use TYPO3\CMS\Core\Page\JavaScriptModuleInstruction;
 use TYPO3\CMS\Core\Settings\SettingDefinition;
