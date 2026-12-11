@@ -16,3 +16,8 @@
     align-items: center;
     justify-content: center;
 }
+
+/* The core CSS can set display on the link, so the hidden attribute alone does not hide it. */
+.widget-cta[hidden] {
+    display: none !important;
+}

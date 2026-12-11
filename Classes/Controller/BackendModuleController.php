@@ -249,6 +249,7 @@ final readonly class BackendModuleController
 
         $dateParams = $this->buildDateParams((int)($queryParams['days'] ?? 0));
         $pageUrl = (string)($queryParams['pageUrl'] ?? '');
+        $pageUrlMatch = ($queryParams['pageUrlMatch'] ?? '') === 'contains' ? 'contains' : 'is';
         $dashboardPath = (string)($queryParams['dashboardPath'] ?? '');
         if (!in_array($dashboardPath, self::ALLOWED_DASHBOARD_PATHS, true)) {
             $dashboardPath = '';
@@ -257,7 +258,7 @@ final readonly class BackendModuleController
         return $this->renderIframeModule(
             request: $request,
             siteIdentifier: $siteIdentifier,
-            urlResolver: function (Site $site) use ($dateParams, $pageUrl, $dashboardPath): ?string {
+            urlResolver: function (Site $site) use ($dateParams, $pageUrl, $pageUrlMatch, $dashboardPath): ?string {
                 $url = $this->analyticsStatusService->getDashboardUrl($site, !$this->isAnalyticsManager());
                 if ($url === null) {
                     return null;
@@ -278,7 +279,9 @@ final readonly class BackendModuleController
                 }
                 $extra = $dateParams;
                 if ($pageUrl !== '') {
-                    $extra .= ($extra !== '' ? '&' : '') . 'mainDashboardPageUrl=' . rawurlencode($pageUrl) . '&allWidgets=true';
+                    // Without resetFilters, the dashboard keeps the page filter also for later visits.
+                    $extra .= ($extra !== '' ? '&' : '') . 'mainDashboardPageUrl=' . rawurlencode($pageUrl)
+                        . '&mainDashboardPageUrlMatch=' . $pageUrlMatch . '&allWidgets=true&resetFilters=true';
                 }
                 if ($extra !== '') {
                     $url .= (str_contains($url, '?') ? '&' : '?') . $extra;

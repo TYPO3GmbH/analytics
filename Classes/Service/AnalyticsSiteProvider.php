@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
+use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
@@ -17,6 +19,8 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
         private BackendPageAccessCheckerInterface $pageAccessChecker,
         private LoggerInterface $logger,
         private SiteDataStorageInterface $siteDataStorage,
+        #[Autowire(service: 'cache.runtime')]
+        private FrontendInterface $runtimeCache,
     ) {
     }
 
@@ -51,7 +55,7 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
     }
 
     /**
-     * @return array{site: Site, websiteId: string, apiKey: string}|null
+     * @return array{site: Site, websiteId: string, apiKey: string, pageUrlFilter: list<string>}|null
      */
     public function resolveAnalyticsSite(string $siteIdentifier): ?array
     {
@@ -68,12 +72,59 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
                 continue;
             }
             $credentials = $this->extractSiteCredentials($site);
-            if ($credentials !== null) {
-                return $credentials;
+            if ($credentials === null) {
+                continue;
             }
+            $pageUrlFilter = $this->pageUrlFilter($site);
+            if ($pageUrlFilter === null) {
+                // Without a filter, the widgets would show the data of all sites of the website.
+                $this->logger->warning('The site shares its website, but no base of the site has a host. The widgets show no data for the site.', ['siteIdentifier' => $site->getIdentifier()]);
+                continue;
+            }
+            return [...$credentials, 'pageUrlFilter' => $pageUrlFilter];
         }
 
         return null;
+    }
+
+    /**
+     * Only the data of a website that several sites share needs a filter. Without the filter,
+     * the widgets also show the visits on other domains, as the dashboard does.
+     *
+     * @return list<string>|null null when the site shares its website, but has no value for the filter
+     */
+    private function pageUrlFilter(Site $site): ?array
+    {
+        if ($this->siteDataStorage->getString($site, 'attachedTo') === ''
+            && !in_array($site->getIdentifier(), $this->activeSitesWithAttachedSites(), true)) {
+            return [];
+        }
+        $filter = PageUrlFilter::forSite($site);
+        return $filter !== [] ? $filter : null;
+    }
+
+    /**
+     * Each widget resolves its site, so the result stays in the runtime cache for the request.
+     *
+     * @return list<string>
+     */
+    private function activeSitesWithAttachedSites(): array
+    {
+        $cacheIdentifier = 'tx_analytics_active_sites_with_attached_sites';
+        $identifiers = $this->runtimeCache->get($cacheIdentifier);
+        if (is_array($identifiers)) {
+            return array_values(array_filter($identifiers, is_string(...)));
+        }
+        $identifiers = [];
+        foreach ($this->siteFinder->getAllSites() as $site) {
+            $attachedTo = $this->siteDataStorage->getString($site, 'attachedTo');
+            if ($attachedTo !== '') {
+                $identifiers[$attachedTo] = $attachedTo;
+            }
+        }
+        $identifiers = array_values($identifiers);
+        $this->runtimeCache->set($cacheIdentifier, $identifiers);
+        return $identifiers;
     }
 
     private function isAnalyticsSite(Site $site): bool
@@ -82,6 +133,8 @@ readonly class AnalyticsSiteProvider implements AnalyticsSiteProviderInterface
     }
 
     /**
+     * A site attached to an active site has the copied credentials of that site.
+     *
      * @return array{site: Site, websiteId: string, apiKey: string}|null
      */
     private function extractSiteCredentials(Site $site): ?array

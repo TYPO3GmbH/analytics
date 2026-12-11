@@ -132,6 +132,15 @@ You can attach only a site with its own domain without a path, for example
 For such a site, the module shows a hint and only the e-mail field. Register
 the site as a new site. The site then gets its own tracking code.
 
+Also do not attach a site when one domain is the start of another domain. This
+rule applies to the domains of the site, of the active site and of the other
+attached sites of the active site, in both directions. Examples:
+
+-   :samp:`example.com` and :samp:`example.com.au`
+-   :samp:`example.com` and :samp:`example.community`
+
+The module does not prevent this. See :ref:`widgets-shared-analytics`.
+
 ..  _backend-module-domains:
 
 Domains of a site
@@ -214,11 +223,34 @@ of the analytics of the active site:
 -   The row of the attached site has no :guilabel:`Dashboard` button and no
     :guilabel:`Manage plan` button. Use the buttons of the active site.
 -   The site menu in the module header does not show the attached site.
+-   The dashboard widgets show the attached site. A widget shows only the data
+    of the pages on the domains of the selected site. For an attached site with
+    one domain, :guilabel:`Show in Analytics` opens the main dashboard of the
+    active site with a filter for this domain. See
+    :ref:`widgets-shared-analytics`.
+-   The page performance bar shows the data of each page of the attached site.
+    :guilabel:`Show in Analytics` opens the dashboard of the active site.
 -   You cannot attach a site to an attached site.
+
+..  note::
+    Attach a site only when each site has its live domains in its bases.
+    When the active site or the attached site has more live domains, for
+    example a ``www`` domain that is not a base, the widgets do not show the
+    visits on these domains. Then do not attach the site. Register it as a
+    new site. See :ref:`widgets-shared-analytics`.
 
 ..  note::
     Both sites use one plan. Visits on the attached site use the
     credits of the active site.
+
+..  important::
+    The domain filter does not control access. A user with access to the
+    active site can open the dashboard of the active site. The dashboard
+    shows the data of the active site and of all its attached sites. The
+    user can remove the domain filter in the dashboard. Give access to the
+    root page of the active site only to users who may see the data of all
+    its attached sites. To keep the data of a site separate, register the
+    site as a new site.
 
 Detach an attached site
 -----------------------
