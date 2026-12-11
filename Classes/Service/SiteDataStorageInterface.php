@@ -24,7 +24,9 @@ interface SiteDataStorageInterface
         'apiKey',
         'externalWebsiteId',
         'attachedTo',
-        'attachedHosts',
+        'whitelistedHosts',
+        'syncedHosts',
+        'primaryHost',
     ];
 
     /**

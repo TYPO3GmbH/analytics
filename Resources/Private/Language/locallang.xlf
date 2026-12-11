@@ -56,6 +56,9 @@
             <trans-unit id="flash.attachAgainFailed" resname="flash.attachAgainFailed">
                 <source>The status is up to date. These attached sites have a different website than the active site, and the module could not attach them again: %s. Details are in the TYPO3 log.</source>
             </trans-unit>
+            <trans-unit id="flash.whitelistSyncFailed" resname="flash.whitelistSyncFailed">
+                <source>The status is up to date. The module could not update the whitelisted domains of these sites: %s. Details are in the TYPO3 log.</source>
+            </trans-unit>
             <trans-unit id="flash.success.detached.title" resname="flash.success.detached.title">
                 <source>Site detached</source>
             </trans-unit>
@@ -181,6 +184,12 @@
             </trans-unit>
             <trans-unit id="badge.lowCredits" resname="badge.lowCredits">
                 <source>Low credits</source>
+            </trans-unit>
+            <trans-unit id="badge.hostsChanged" resname="badge.hostsChanged">
+                <source>Domains changed</source>
+            </trans-unit>
+            <trans-unit id="label.hostsChanged" resname="label.hostsChanged">
+                <source>The domains of the site do not match its whitelisted domains. Click "Refresh status" in the row of the active site.</source>
             </trans-unit>
             <trans-unit id="message.touchpointsExhausted" resname="message.touchpointsExhausted">
                 <source>Your credits have been used up. Add more credits via</source>

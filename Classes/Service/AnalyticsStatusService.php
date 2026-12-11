@@ -139,6 +139,49 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
     }
 
     /**
+     * Synchronizes the whitelisted hosts of the active site and of its attached sites with the same website.
+     * Only the status refresh and the command call this method, because it changes the whitelisted domains.
+     *
+     * @return list<string> the identifiers of the sites whose whitelisted hosts the method could not synchronize
+     */
+    public function syncWhitelistedHosts(Site $activeSite): array
+    {
+        // Read the disk: the registration does not change the loaded site. Values of version 1.1 and earlier are only in the loaded site.
+        $websiteId = (string)($this->siteDataStorage->loadPersisted($activeSite)['websiteId'] ?? '') ?: $this->siteDataStorage->getString($activeSite, 'websiteId');
+        if ($websiteId === '') {
+            return [];
+        }
+        $sites = [$activeSite, ...array_filter(
+            $this->findAttachedSites($activeSite),
+            // Read the disk: the move of an attached site to the website of the active site does not change the loaded site.
+            fn (Site $site): bool => ($this->siteDataStorage->loadPersisted($site)['websiteId'] ?? '') === $websiteId
+        )];
+        $hostsPerSite = [];
+        foreach ($sites as $site) {
+            $hostsPerSite[$site->getIdentifier()] = SiteAttachment::whitelistHosts(
+                $site,
+                SiteAttachment::primaryHost($site, $this->siteDataStorage->getString($site, 'primaryHost'), $site !== $activeSite)
+            );
+        }
+        $failed = [];
+        foreach ($sites as $site) {
+            $hostsOfOtherSites = array_merge([], ...array_values(array_diff_key($hostsPerSite, [$site->getIdentifier() => true])));
+            try {
+                $this->instanceRegistrationService->syncWhitelistedHosts($site, array_values(array_unique($hostsOfOtherSites)));
+            } catch (SiteProvisioningLockedException) {
+                $this->logger->info('syncWhitelistedHosts: skipped a site, another request changes it. The next status refresh tries again.', ['siteIdentifier' => $site->getIdentifier()]);
+            } catch (AnalyticsApiException $e) {
+                $this->logger->error(
+                    'syncWhitelistedHosts: the whitelisted hosts of the site could not be synchronized.',
+                    ['siteIdentifier' => $site->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->getMessage()]
+                );
+                $failed[] = $site->getIdentifier();
+            }
+        }
+        return $failed;
+    }
+
+    /**
      * @return list<Site>
      */
     private function findAttachedSites(Site $activeSite): array

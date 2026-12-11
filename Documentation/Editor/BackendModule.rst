@@ -98,7 +98,9 @@ The row of an **active site** also shows these buttons:
     subscription. A site without an active plan shows
     :guilabel:`Subscribe plan`.
 -   :guilabel:`Refresh status`: gets a new status from the API. This button
-    ignores the status cache of 24 hours.
+    ignores the status cache of 24 hours. It also updates the whitelisted
+    domains of the site and of its attached sites. See
+    :ref:`backend-module-domains`.
 
 
 ..  note::
@@ -149,8 +151,9 @@ Domains of a site
 The module uses only the bases that are valid in the current application
 context:
 
--   When you register a site as a new site, the module sends only the domain
-    of the site base. The module does not send the domains of the languages.
+-   When you register a site as a new site, the module sends the domain of
+    the site base. This domain is the primary domain of the analytics. Then the
+    module adds the other domains of the languages to the whitelisted domains.
 -   When you attach a site, the module adds the domain of the site base and
     the domains of the languages to the whitelisted domains of the active site.
 
@@ -160,6 +163,59 @@ context:
     Then the module sends the domain of the development base, not the domain
     of the live website. Register or attach a site only in the application
     context of the live website.
+
+..  _backend-module-domains-update:
+
+Update the whitelisted domains
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When you add a language with a new domain or change the domain of a language,
+the whitelisted domains do not change at once. The site list shows the badge
+:guilabel:`Domains changed` next to the domain of the site.
+
+To update the whitelisted domains, click :guilabel:`Refresh status` in the row
+of the active site. The module then does these steps for the active site and
+for each of its attached sites:
+
+-   It adds the domains of the site that are not on the whitelisted domains.
+-   It removes the domains that it added before and that the site no longer
+    has.
+
+A domain that was on the whitelisted domains before stays on the list. The
+module removes only the domains that it added itself. A domain that another
+site of the same analytics needs also stays on the list.
+
+The module does not add these domains, because the API does not accept them:
+
+-   The primary domain of the analytics.
+-   A domain without a dot, for example :samp:`localhost`.
+-   An IP address.
+
+You can also update the whitelisted domains with a console command, for
+example after a deployment:
+
+..  code-block:: bash
+
+    vendor/bin/typo3 analytics:whitelist:sync
+
+The command updates all active sites and their attached sites. To update only
+one active site and its attached sites, give the identifier of the active site:
+
+..  code-block:: bash
+
+    vendor/bin/typo3 analytics:whitelist:sync main-site
+
+..  note::
+    The primary domain of the analytics is the domain of the site base at the
+    registration. If you change the domain of the base of an active site
+    later, the analytics keep the old domain as primary domain. The module
+    adds the new domain to the whitelisted domains.
+
+..  important::
+    The site data of the extension belong to one TYPO3 instance. Do not copy
+    the site data to another instance, for example from the live website to a
+    staging system. A status refresh on the other instance changes the
+    whitelisted domains of the live website.
 
 Register as a new site
 ----------------------
@@ -199,8 +255,9 @@ of its languages to the whitelisted domains of the active site. The extension
 adds the tracking script of the active site to all frontend pages of the site.
 
 ..  note::
-    The module keeps the domains from the time of the attach. If you add a
-    language with a new domain later, detach the site and attach it again.
+    If you add a language with a new domain later, click
+    :guilabel:`Refresh status` in the row of the active site. See
+    :ref:`backend-module-domains-update`.
 
 ..  note::
     An attached site can have a different website than its active site, for

@@ -150,6 +150,9 @@ final readonly class BackendModuleController
             if ($status !== null) {
                 $this->analyticsStatusService->syncSiteSettingsFromStatus($registeredSite, $status);
             }
+            // The registration sends only the host of the site base. The hosts of the languages go on the whitelist.
+            // A failure is not fatal: the site list shows that the domains changed, and the next status refresh tries again.
+            $this->analyticsStatusService->syncWhitelistedHosts($registeredSite);
         } catch (SiteNotFoundException) {
             // Non-fatal: tracking code will be synced on the next manual refresh.
         }
@@ -370,6 +373,10 @@ final readonly class BackendModuleController
         $notAttachedAgain = $this->analyticsStatusService->attachAgainWithOtherWebsite($site);
         if ($notAttachedAgain !== []) {
             return new JsonResponse($this->errorPayload('flash.attachAgainFailed', [implode(', ', $notAttachedAgain)]), 500);
+        }
+        $notSynchronized = $this->analyticsStatusService->syncWhitelistedHosts($site);
+        if ($notSynchronized !== []) {
+            return new JsonResponse($this->errorPayload('flash.whitelistSyncFailed', [implode(', ', $notSynchronized)]), 500);
         }
 
         return new JsonResponse([

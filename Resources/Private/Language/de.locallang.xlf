@@ -74,6 +74,10 @@
                 <source>The status is up to date. These attached sites have a different website than the active site, and the module could not attach them again: %s. Details are in the TYPO3 log.</source>
                 <target>Der Status ist aktuell. Diese angehängten Sites haben eine andere Website als die aktive Site, und das Modul konnte sie nicht neu anhängen: %s. Details finden Sie im TYPO3-Log.</target>
             </trans-unit>
+            <trans-unit id="flash.whitelistSyncFailed" resname="flash.whitelistSyncFailed">
+                <source>The status is up to date. The module could not update the whitelisted domains of these sites: %s. Details are in the TYPO3 log.</source>
+                <target>Der Status ist aktuell. Das Modul konnte die freigegebenen Domains dieser Sites nicht aktualisieren: %s. Details finden Sie im TYPO3-Log.</target>
+            </trans-unit>
             <trans-unit id="flash.success.detached.title" resname="flash.success.detached.title">
                 <source>Site detached</source>
                 <target>Site gelöst</target>
@@ -253,6 +257,14 @@
             <trans-unit id="badge.lowCredits" resname="badge.lowCredits">
                 <source>Low credits</source>
                 <target>Wenig Credits</target>
+            </trans-unit>
+            <trans-unit id="badge.hostsChanged" resname="badge.hostsChanged">
+                <source>Domains changed</source>
+                <target>Domains geändert</target>
+            </trans-unit>
+            <trans-unit id="label.hostsChanged" resname="label.hostsChanged">
+                <source>The domains of the site do not match its whitelisted domains. Click "Refresh status" in the row of the active site.</source>
+                <target>Die Domains der Site passen nicht zu ihren freigegebenen Domains. Klicken Sie in der Zeile der aktiven Site auf „Status aktualisieren“.</target>
             </trans-unit>
             <trans-unit id="label.plans.heading" resname="label.plans.heading">
                 <source>Our plans</source>

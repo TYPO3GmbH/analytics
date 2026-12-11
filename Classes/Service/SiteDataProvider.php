@@ -25,7 +25,7 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
     }
 
     /**
-     * @return list<array{identifier: string, title: string, pageName: string, domain: string, websiteId: string|null, registered: bool, attachedTo: string, attachable: bool, status: array<string, mixed>|null, panelClass: string, dashboardUri: string, managePlanUri: string}>
+     * @return list<array{identifier: string, title: string, pageName: string, domain: string, websiteId: string|null, registered: bool, attachedTo: string, attachable: bool, hostsChanged: bool, status: array<string, mixed>|null, panelClass: string, dashboardUri: string, managePlanUri: string}>
      * @throws RouteNotFoundException
      * @throws Exception
      */
@@ -54,6 +54,7 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
                 'registered' => $registered,
                 'attachedTo' => $attachedTo,
                 'attachable' => self::hasOwnHost($site, $hostCounts),
+                'hostsChanged' => $registered && $this->hostsChanged($site, $attachedTo !== ''),
                 'status' => $status,
                 'panelClass' => $this->resolvePanelClass($status),
                 'dashboardUri' => $registered ? (string)$this->uriBuilder->buildUriFromRoute(
@@ -137,6 +138,20 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
             }
         }
         return $counts;
+    }
+
+    /**
+     * Compares the hosts of the site with the hosts at the last change of the whitelisted domains.
+     * The status refresh brings the whitelist in line.
+     */
+    private function hostsChanged(Site $site, bool $attached): bool
+    {
+        $synced = array_map('strval', (array)($this->siteDataStorage->get($site, 'syncedHosts') ?? []));
+        $primaryHost = SiteAttachment::primaryHost($site, $this->siteDataStorage->getString($site, 'primaryHost'), $attached);
+        $hosts = SiteAttachment::whitelistHosts($site, $primaryHost);
+        sort($synced);
+        sort($hosts);
+        return $synced !== $hosts;
     }
 
     /**
