@@ -14,6 +14,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use T3G\Analytics\Backend\ModuleConfigurator;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Controller\BackendModuleController;
@@ -151,6 +152,7 @@ final class BackendModuleControllerTest extends UnitTestCase
             new NullLogger(),
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->siteSettingsService, $this->siteSettingsFactory, new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->createStub(TrackingCodePageCacheInterface::class),
         );
         $this->analyticsStatusService = $analyticsStatusService;
 

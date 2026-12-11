@@ -124,3 +124,40 @@ Development settings
 ..  code-block:: php
 
     $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['analytics']['demoData'] = true;
+
+
+..  _configuration-content-security-policy:
+
+Content-Security-Policy
+=======================
+
+The extension adds the tracking code to each frontend page of a site with
+active tracking. TYPO3 renders the script before :code:`</body>` with the nonce
+of the Content-Security-Policy.
+
+The script loads :file:`main.js` from :code:`https://dashboard.analytics.typo3.com`.
+The extension adds this host to these directives of the frontend policy:
+
+*   :code:`script-src`
+*   :code:`style-src`
+*   :code:`connect-src`
+
+When the policy does not have one of these directives, TYPO3 creates it with
+the sources of :code:`default-src`. If your policy has no :code:`default-src`,
+the new directive contains only the dashboard host. Then the browser blocks all
+other sources of this type. Make sure that your policy has a :code:`default-src`.
+
+If the :file:`csp.yaml` of a site sets :code:`inheritDefault: false`, TYPO3 does
+not apply the policy of the extension. Then add the dashboard host to these
+directives in the :file:`csp.yaml` of the site.
+
+The page cache contains the tracking code. When the status or the tracking code
+of a site changes, the extension removes the pages of this site from the page
+cache.
+
+With an active Content-Security-Policy, each page with the tracking code uses a
+nonce. TYPO3 then sends no client cache headers for this page, also with
+:code:`config.sendCacheHeaders = 1`.
+
+The tracking code is part of the page that TYPO3 renders. Pages with
+:code:`config.disableAllHeaderCode = 1` do not get the tracking code.

@@ -2,14 +2,18 @@
 
 declare(strict_types=1);
 
-namespace T3G\Analytics\Tests\Functional\Middleware;
+namespace T3G\Analytics\Tests\Functional\Frontend;
 
+use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\Yaml\Yaml;
+use T3G\Analytics\Service\AnalyticsStatusServiceInterface;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
+use T3G\Analytics\Tests\Fixtures\TrackingCode;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Configuration\SiteWriter;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequest;
 
@@ -20,7 +24,6 @@ abstract class AbstractTrackingCodeFrontendTestCase extends FunctionalTestCase
 {
     protected const SITE = 'main';
     protected const DATA_PATH = 'analytics-data';
-    protected const TRACKING_CODE = '<script>window.trackedBy = "analytics";</script>';
 
     protected array $coreExtensionsToLoad = [
         'core',
@@ -33,7 +36,7 @@ abstract class AbstractTrackingCodeFrontendTestCase extends FunctionalTestCase
     {
         parent::setUp();
         $this->importCSVDataSet(__DIR__ . '/Fixtures/pages.csv');
-        $this->setUpFrontendRootPage(1, ['EXT:analytics/Tests/Functional/Middleware/Fixtures/page.typoscript']);
+        $this->setUpFrontendRootPage(1, ['EXT:analytics/Tests/Functional/Frontend/Fixtures/page.typoscript']);
         $this->get(SiteWriter::class)->write(self::SITE, [
             'rootPageId' => 1,
             'base' => 'https://example.com/',
@@ -75,17 +78,40 @@ abstract class AbstractTrackingCodeFrontendTestCase extends FunctionalTestCase
         file_put_contents($directory . '/' . self::SITE . '.yaml', Yaml::dump(SiteDataSettings::tree($data), 99, 2));
     }
 
-    protected function fetchPage(): string
+    protected function fetchResponse(): ResponseInterface
     {
         $response = $this->executeFrontendSubRequest(new InternalRequest('https://example.com/'));
         self::assertSame(200, $response->getStatusCode());
-        $html = (string)$response->getBody();
-        self::assertStringContainsString('Hello', $html, 'The page must render');
-        return $html;
+        self::assertStringContainsString('Hello', (string)$response->getBody(), 'The page must render');
+        return $response;
+    }
+
+    protected function fetchPage(): string
+    {
+        return (string)$this->fetchResponse()->getBody();
+    }
+
+    protected static function assertPageContainsTheTrackingCode(string $html): void
+    {
+        self::assertMatchesRegularExpression('#<script(?: nonce="[^"]+")?>' . preg_quote(TrackingCode::LOADER, '#') . '</script>#', $html);
+    }
+
+    protected static function assertPageDoesNotContainTheTrackingCode(string $html): void
+    {
+        self::assertStringNotContainsString(TrackingCode::LOADER, $html);
     }
 
     protected function dataDirectory(): string
     {
         return Environment::getProjectPath() . '/' . self::DATA_PATH;
+    }
+
+    protected function syncStatus(string $status): void
+    {
+        $site = $this->get(SiteFinder::class)->getSiteByIdentifier(self::SITE);
+        $this->get(AnalyticsStatusServiceInterface::class)->syncSiteSettingsFromStatus($site, [
+            'status' => $status,
+            'maxPrivacyModeTrackingCode' => TrackingCode::HTML,
+        ]);
     }
 }
