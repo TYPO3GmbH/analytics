@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Service;
 
+use TYPO3\CMS\Backend\Routing\Exception\RouteNotFoundException;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Core\Exception\SiteNotFoundException;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
@@ -77,7 +79,7 @@ readonly class DashboardLinkBuilder implements DashboardLinkBuilderInterface
                 'site_analytics.dashboard',
                 ['siteIdentifier' => $site->getIdentifier(), ...$parameters]
             );
-        } catch (\Throwable) {
+        } catch (RouteNotFoundException) {
             return '';
         }
     }
@@ -89,7 +91,7 @@ readonly class DashboardLinkBuilder implements DashboardLinkBuilderInterface
         }
         try {
             return $this->siteFinder->getSiteByIdentifier($siteIdentifier);
-        } catch (\Throwable) {
+        } catch (SiteNotFoundException) {
             return null;
         }
     }

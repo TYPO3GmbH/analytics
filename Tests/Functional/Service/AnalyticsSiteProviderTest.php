@@ -124,6 +124,24 @@ final class AnalyticsSiteProviderTest extends FunctionalTestCase
         self::assertSame(['://second.example.com'], $result['pageUrlFilter']);
     }
 
+    #[Test]
+    public function resolveAnalyticsSiteReturnsNoDataForAnAttachedSiteWithoutHost(): void
+    {
+        $this->writeSite('main', 1, 'https://example.com/', settings: $this->credentials);
+        $this->writeSite('second', 2, '/', settings: [...$this->credentials, 'attachedTo' => 'main']);
+
+        self::assertNull($this->subject()->resolveAnalyticsSite('second'));
+    }
+
+    #[Test]
+    public function resolveAnalyticsSiteReturnsNoDataForAnActiveSiteWithoutHostThatHasAttachedSites(): void
+    {
+        $this->writeSite('main', 1, '/', settings: $this->credentials);
+        $this->writeSite('second', 2, 'https://second.example.com/', settings: [...$this->credentials, 'attachedTo' => 'main']);
+
+        self::assertNull($this->subject()->resolveAnalyticsSite('main'));
+    }
+
     /**
      * @return \Generator<string, array{string, string, list<string>}>
      */

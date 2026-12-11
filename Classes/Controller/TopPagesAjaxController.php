@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Controller;
 
-use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use T3G\Analytics\Dashboard\DashboardPeriods;
 use T3G\Analytics\Service\BackendWidgetAccessCheckerInterface;
+use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Service\TopPagesServiceInterface;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Localization\LanguageService;

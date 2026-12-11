@@ -16,7 +16,8 @@ final class PageUrlFilter
      *
      * The API compares each value as "contains", and it stores the start page without a slash at
      * the end. So "://example.com" also matches "://example.com.au" when both hosts track into one
-     * website. The documentation tells the editors not to attach such sites.
+     * website. The documentation tells the editors not to attach such sites. A value also matches a
+     * page URL that contains it in a query parameter, for example in a return URL.
      *
      * @return list<string>
      */
