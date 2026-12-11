@@ -40,9 +40,10 @@ interface InstanceRegistrationServiceInterface
     public function detach(Site $site): void;
 
     /**
-     * Detaches the site and attaches it to the target again in one lock, so that the site does not
-     * stay detached when another request changes it in between. Does nothing when the site is no
-     * longer attached to the target or already uses the website of the target.
+     * Moves an attached site to the current website of the target in one lock: whitelists its hosts
+     * for the new website, copies the credentials of the target and then removes the hosts from the
+     * old website. Does nothing when the site is no longer attached to the target or already uses
+     * the website of the target.
      *
      * @throws AnalyticsApiException when the API call fails
      * @throws SiteProvisioningLockedException when another request changes the site

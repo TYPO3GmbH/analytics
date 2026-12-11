@@ -114,15 +114,26 @@ function fillPlaceholders(label, siteName, targetName) {
 }
 
 // Disabled fieldsets keep the inactive mode's required fields out of validation and FormData.
-document.addEventListener('change', function (e) {
-    const radio = e.target.closest('.t3js-analytics-registration-mode');
-    if (!radio) return;
+function showRegistrationMode(radio) {
     radio.form.querySelectorAll('[data-registration-mode]').forEach(fieldset => {
         const active = fieldset.dataset.registrationMode === radio.value;
         fieldset.hidden = !active;
         fieldset.disabled = !active;
     });
+}
+
+document.addEventListener('change', function (e) {
+    const radio = e.target.closest('.t3js-analytics-registration-mode');
+    if (radio) showRegistrationMode(radio);
 });
+
+// After the back button, the browser restores the selected mode, but not the fieldsets.
+// The module can load after the first pageshow event, so it also syncs once at load.
+function showRestoredRegistrationModes() {
+    document.querySelectorAll('.t3js-analytics-registration-mode:checked').forEach(showRegistrationMode);
+}
+showRestoredRegistrationModes();
+window.addEventListener('pageshow', showRestoredRegistrationModes);
 
 // Collapsible site groups and site detail rows
 document.addEventListener('click', function (e) {

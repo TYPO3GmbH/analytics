@@ -197,7 +197,9 @@ adds the tracking script of the active site to all frontend pages of the site.
     An attached site can have a different website than its active site, for
     example after a manual change of the site data. Then click
     :guilabel:`Refresh status` in the row of the active site. The module
-    detaches the attached site and attaches it again.
+    adds the domains to the website of the active site and then removes them
+    from the old website. If the module cannot add the domains, the site stays
+    attached to the old website. The next refresh tries again.
 
 The attached site then shows in an indented row directly below the active site.
 The row shows the status :guilabel:`Attached` and the :guilabel:`Detach` button.
@@ -228,16 +230,14 @@ steps:
 #.  In the row of the attached site, click :guilabel:`Detach`.
 #.  Click :guilabel:`Detach` in the confirmation dialog.
 
-The module removes the domains of the site from the whitelisted domains of the
-active site and removes the analytics settings from the site. The site stops
-tracking and shows in the group **Inactive sites** again. You can register
-the site or attach it to an active site again later.
+The module removes the domains that it added at the attach from the whitelisted
+domains of the active site. Then it removes the analytics settings from the
+site. The site stops tracking and shows in the group **Inactive sites** again.
+You can register the site or attach it to an active site again later.
 
-..  important::
-    Change the whitelisted domains of an attached site only with this module.
-    When you detach the site, the module removes all domains of the site from
-    the whitelisted domains. The module also removes a domain that was on the
-    list before you attached the site.
+..  note::
+    A domain that was on the whitelisted domains before the attach stays on
+    the list when you detach the site.
 
 ..  figure:: /Images/backend-module-registration.png
     :alt: The email address field and Register button in the analytics backend module

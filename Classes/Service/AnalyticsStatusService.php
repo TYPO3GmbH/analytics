@@ -112,7 +112,7 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
     }
 
     /**
-     * Detaches each attached site with a different website than the active site and attaches it again.
+     * Moves each attached site with a different website than the active site to the website of the active site.
      * Only the status refresh calls this method, because it changes the whitelisted domains.
      *
      * @return list<string> the identifiers of the sites that the method could not attach again
@@ -129,7 +129,7 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
                 $this->instanceRegistrationService->attachAgain($attachedSite, $activeSite);
             } catch (AnalyticsApiException|SiteProvisioningLockedException $e) {
                 $this->logger->error(
-                    'attachAgainWithOtherWebsite: the attached site has a different website than the active site. Detach and attach failed.',
+                    'attachAgainWithOtherWebsite: the attached site has a different website than the active site. The move to the website of the active site failed.',
                     ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->getMessage()]
                 );
                 $failed[] = $attachedSite->getIdentifier();

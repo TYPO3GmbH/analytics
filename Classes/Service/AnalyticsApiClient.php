@@ -230,9 +230,43 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
     }
 
     /**
+     * @return list<string>
      * @throws AnalyticsApiException
      */
-    public function removeWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $host): void
+    public function listWhitelistedDomains(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): array
+    {
+        $this->assertValidIds($websiteId, $instanceId);
+        $suffix = '/website/' . rawurlencode($websiteId) . '/whitelisted-domains';
+        try {
+            $response = $this->requestFactory->request(
+                $this->apiConfiguration->getBaseUrl() . $suffix,
+                'GET',
+                array_merge($this->apiConfiguration->getRequestOptions(), [
+                    'headers' => array_merge(
+                        $this->hmacSigner->buildHeaders('GET', '/api' . $suffix, $instanceId, $instanceSecret),
+                        ['Accept' => 'application/json']
+                    ),
+                ])
+            );
+            if ($response->getStatusCode() >= 300) {
+                throw new AnalyticsApiException('The API answered with HTTP status ' . $response->getStatusCode() . '.', 1796826724, null, $response->getStatusCode());
+            }
+            /** @var array<string, mixed> $data */
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $domains = is_array($data['domains'] ?? null) ? $data['domains'] : [];
+            return array_values(array_filter($domains, 'is_string'));
+        } catch (AnalyticsApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            $statusCode = $e instanceof BadResponseException ? $e->getResponse()->getStatusCode() : null;
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e, $statusCode);
+        }
+    }
+
+    /**
+     * @throws AnalyticsApiException
+     */
+    public function removeWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $host): WhitelistRemoval
     {
         $this->assertValidIds($websiteId, $instanceId);
         $suffix = '/website/' . rawurlencode($websiteId) . '/whitelisted-domains/' . rawurlencode($host);
@@ -248,10 +282,15 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
             if ($response->getStatusCode() >= 300) {
                 throw new AnalyticsApiException('The API answered with HTTP status ' . $response->getStatusCode() . '.', 1796826723, null, $response->getStatusCode());
             }
+            return WhitelistRemoval::Removed;
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
             $statusCode = $e instanceof BadResponseException ? $e->getResponse()->getStatusCode() : null;
+            // The API answers 404 only for an unknown website. For a domain that is not on the whitelist, it answers 204.
+            if ($statusCode === 404) {
+                return WhitelistRemoval::WebsiteNotFound;
+            }
             throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e, $statusCode);
         }
     }

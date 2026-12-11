@@ -121,17 +121,85 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
 
     public function attach(Site $site, Site $target): void
     {
-        $this->runLocked('Attach', $site, fn () => $this->attachWhileLocked($site, $target));
+        $this->runLocked('Attach', $site, function () use ($site, $target): void {
+            // Read the disk: another request can have registered or attached the site after this request loaded the site.
+            if (($this->siteDataStorage->loadPersisted($site)['websiteId'] ?? '') !== '') {
+                $this->logger->warning('Attach: the site is already registered or attached.', ['siteIdentifier' => $site->getIdentifier()]);
+                throw new SiteAlreadyRegisteredException('The site is already registered or attached.', 1796824468);
+            }
+            $this->attachWhileLocked('Attach', $site, $target);
+        });
     }
 
-    private function attachWhileLocked(Site $site, Site $target): void
+    public function detach(Site $site): void
     {
-        $siteIdentifier = $site->getIdentifier();
-        // Read the disk: another request can have registered or attached the site after this request loaded the site.
-        if (($this->siteDataStorage->loadPersisted($site)['websiteId'] ?? '') !== '') {
-            $this->logger->warning('Attach: the site is already registered or attached.', ['siteIdentifier' => $siteIdentifier]);
-            throw new SiteAlreadyRegisteredException('The site is already registered or attached.', 1796824468);
+        $this->runLocked('Detach', $site, fn () => $this->detachWhileLocked($site));
+    }
+
+    private function detachWhileLocked(Site $site): void
+    {
+        $attachment = $this->loadAttachment('Detach', $site);
+        $this->writeGuard->assertDirectoryWritable($site);
+
+        $removed = [];
+        try {
+            foreach ($attachment->hosts as $host) {
+                if (!$this->removeHost('Detach', $attachment, $host)) {
+                    break;
+                }
+                $removed[] = $host;
+            }
+            // The storage cannot remove a value, so detach writes empty values.
+            $this->writeSettings($site, [...array_fill_keys(self::ATTACHED_SETTINGS, ''), 'attachedTo' => '', 'attachedHosts' => []], ['attachedTo' => '']);
+        } catch (AnalyticsApiException $e) {
+            $this->logger->error('Detach failed.', ['siteIdentifier' => $attachment->siteIdentifier, 'reason' => $e->reason]);
+            $this->rollBack('Detach', $attachment, $removed, fn (string $host) => $this->apiClient->addWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host));
+            throw $e;
         }
+
+        $this->logger->info('Site detached from the active site.', ['siteIdentifier' => $attachment->siteIdentifier, 'websiteId' => $attachment->websiteId, 'hosts' => $attachment->hosts]);
+    }
+
+    /**
+     * The site moves to the new website before it leaves the old one. If the move fails, the site
+     * stays attached with the old website, and the next status refresh of the target tries again.
+     */
+    public function attachAgain(Site $site, Site $target): void
+    {
+        $this->runLocked('Attach again', $site, function () use ($site, $target): void {
+            // Read the disk: another request can have detached the site or attached it again after this request loaded the site.
+            $settings = $this->siteDataStorage->loadPersisted($site);
+            if (($settings['attachedTo'] ?? '') !== $target->getIdentifier()
+                || ($settings['websiteId'] ?? '') === ($this->loadActiveSiteData($target)['websiteId'] ?? '')) {
+                return;
+            }
+            $old = $this->loadAttachment('Attach again', $site);
+            // The hosts can already be on the new website, for example after a manual change of the websiteId of the site.
+            $this->attachWhileLocked('Attach again', $site, $target, $old->hosts);
+
+            // The site already tracks into the new website, so a failure here does not undo the move.
+            foreach ($old->hosts as $host) {
+                try {
+                    if (!$this->removeHost('Attach again', $old, $host)) {
+                        break;
+                    }
+                } catch (AnalyticsApiException $e) {
+                    $this->logger->error('Attach again: the host could not be removed from the whitelist of the old website. Remove it manually.', ['siteIdentifier' => $old->siteIdentifier, 'websiteId' => $old->websiteId, 'host' => $host, 'reason' => $e->reason]);
+                }
+            }
+        });
+    }
+
+    /**
+     * Whitelists the hosts of the site for the website of the target and copies the credentials of
+     * the target to the site. The site stores only the hosts that it added or already owns, so detach
+     * does not remove a host that was on the whitelist before.
+     *
+     * @param list<string> $ownedHosts hosts that the site added at an earlier attach
+     * @throws AnalyticsApiException
+     */
+    private function attachWhileLocked(string $action, Site $site, Site $target, array $ownedHosts = []): void
+    {
         $targetData = $this->loadActiveSiteData($target);
         $websiteId = (string)($targetData['websiteId'] ?? '');
         $instanceId = (string)($targetData['instanceId'] ?? '');
@@ -147,119 +215,75 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
         if ($site->getBase()->getHost() === '') {
             throw new AnalyticsApiException('The site has no domain in its base.', 1796817229);
         }
-        $hosts = SiteAttachment::hosts($site);
 
         $this->writeGuard->assertDirectoryWritable($site);
 
-        $instanceSecret = $this->decryptSecret($encryptedSecret, $siteIdentifier);
-        $addHost = fn (string $host) => $this->apiClient->addWhitelistedDomain($websiteId, $instanceId, $instanceSecret, $host);
-        $removeHost = fn (string $host) => $this->apiClient->removeWhitelistedDomain($websiteId, $instanceId, $instanceSecret, $host);
-
+        $attachment = new Attachment($site->getIdentifier(), $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $site->getIdentifier()), SiteAttachment::hosts($site));
         $added = [];
+        $stored = [];
         try {
-            foreach ($hosts as $host) {
-                $addHost($host);
+            $whitelisted = array_map(strtolower(...), $this->apiClient->listWhitelistedDomains($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret));
+            foreach ($attachment->hosts as $host) {
+                if (in_array($host, $whitelisted, true)) {
+                    if (in_array($host, $ownedHosts, true)) {
+                        $stored[] = $host;
+                    }
+                    continue;
+                }
+                // Before the request: a lost answer can hide a host that the API added.
                 $added[] = $host;
+                $stored[] = $host;
+                $this->apiClient->addWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host);
             }
+            $copied = [];
+            foreach (self::ATTACHED_SETTINGS as $key) {
+                $copied[$key] = $targetData[$key] ?? '';
+            }
+            $this->writeSettings($site, [...$copied, 'attachedTo' => $target->getIdentifier(), 'attachedHosts' => $stored], ['websiteId' => $websiteId]);
         } catch (AnalyticsApiException $e) {
-            $this->logger->error('Attach: API request failed.', ['siteIdentifier' => $siteIdentifier, 'target' => $target->getIdentifier(), 'reason' => $e->reason]);
-            $this->rollBack('Attach', $siteIdentifier, $added, $removeHost);
+            $this->logger->error($action . ' failed.', ['siteIdentifier' => $attachment->siteIdentifier, 'target' => $target->getIdentifier(), 'reason' => $e->reason]);
+            $this->rollBack($action, $attachment, $added, fn (string $host) => $this->apiClient->removeWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host));
             throw $e;
         }
 
-        $copied = [];
-        foreach (self::ATTACHED_SETTINGS as $key) {
-            $copied[$key] = $targetData[$key] ?? '';
-        }
-        try {
-            // Detach removes the stored hosts, also when the languages of the site change later.
-            $this->writeSettings($site, [...$copied, 'attachedTo' => $target->getIdentifier(), 'attachedHosts' => $hosts], ['websiteId' => $websiteId]);
-        } catch (AnalyticsApiException $e) {
-            // Without the settings, the site does not track into the website, so the hosts must leave the whitelist again.
-            $this->logger->error('Attach: settings could not be written.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e->getMessage()]);
-            $this->rollBack('Attach', $siteIdentifier, $hosts, $removeHost);
-            throw $e;
-        }
-
-        $this->logger->info('Site attached to an active site.', ['siteIdentifier' => $siteIdentifier, 'target' => $target->getIdentifier(), 'websiteId' => $websiteId, 'hosts' => $hosts]);
+        $this->logger->info('Site attached to an active site.', ['siteIdentifier' => $attachment->siteIdentifier, 'target' => $target->getIdentifier(), 'websiteId' => $websiteId, 'hosts' => $stored]);
     }
 
-    public function detach(Site $site): void
-    {
-        $this->runLocked('Detach', $site, fn () => $this->detachWhileLocked($site));
-    }
-
-    public function attachAgain(Site $site, Site $target): void
-    {
-        $this->runLocked('Attach again', $site, function () use ($site, $target): void {
-            // Read the disk: another request can have detached the site or attached it again after this request loaded the site.
-            $settings = $this->siteDataStorage->loadPersisted($site);
-            if (($settings['attachedTo'] ?? '') !== $target->getIdentifier()
-                || ($settings['websiteId'] ?? '') === ($this->loadActiveSiteData($target)['websiteId'] ?? '')) {
-                return;
-            }
-            $this->detachWhileLocked($site);
-            $this->attachWhileLocked($site, $target);
-        });
-    }
-
-    private function detachWhileLocked(Site $site): void
+    /**
+     * @throws SiteNotAttachedException
+     * @throws AnalyticsApiException
+     */
+    private function loadAttachment(string $action, Site $site): Attachment
     {
         $siteIdentifier = $site->getIdentifier();
         $settings = $this->siteDataStorage->loadPersisted($site);
+        if ((string)($settings['attachedTo'] ?? '') === '') {
+            $this->logger->warning($action . ': the site is not attached.', ['siteIdentifier' => $siteIdentifier]);
+            throw new SiteNotAttachedException('The site is not attached to an active site.', 1796826722);
+        }
         $websiteId = (string)($settings['websiteId'] ?? '');
         $instanceId = (string)($settings['instanceId'] ?? '');
         $encryptedSecret = (string)($settings['instanceSecret'] ?? '');
-        if ((string)($settings['attachedTo'] ?? '') === '') {
-            $this->logger->warning('Detach: the site is not attached.', ['siteIdentifier' => $siteIdentifier]);
-            throw new SiteNotAttachedException('The site is not attached to an active site.', 1796826722);
-        }
         if ($websiteId === '' || $instanceId === '' || $encryptedSecret === '') {
             throw new AnalyticsApiException('The attached site has no analytics credentials.', 1796817230);
         }
-
-        $this->writeGuard->assertDirectoryWritable($site);
-
         // Attach stores the hosts that it added. Without stored hosts, detach removes only the settings.
         $hosts = array_values(array_filter(array_map('strval', (array)($settings['attachedHosts'] ?? [])), static fn (string $host): bool => $host !== ''));
 
-        $instanceSecret = $this->decryptSecret($encryptedSecret, $siteIdentifier);
-        $addHost = fn (string $host) => $this->apiClient->addWhitelistedDomain($websiteId, $instanceId, $instanceSecret, $host);
-        $removeHost = fn (string $host) => $this->apiClient->removeWhitelistedDomain($websiteId, $instanceId, $instanceSecret, $host);
+        return new Attachment($siteIdentifier, $websiteId, $instanceId, $this->decryptSecret($encryptedSecret, $siteIdentifier), $hosts);
+    }
 
-        $removed = [];
-        try {
-            foreach ($hosts as $host) {
-                try {
-                    $removeHost($host);
-                } catch (AnalyticsApiException $e) {
-                    if ($e->statusCode !== 404) {
-                        throw $e;
-                    }
-                    // Without the website, its whitelist does not exist either.
-                    $this->logger->warning('Detach: the website of the active site does not exist. Detach removes only the settings.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId]);
-                    break;
-                }
-                $removed[] = $host;
-            }
-        } catch (AnalyticsApiException $e) {
-            $this->logger->error('Detach: API request failed.', ['siteIdentifier' => $siteIdentifier, 'reason' => $e->reason]);
-            $this->rollBack('Detach', $siteIdentifier, $removed, $addHost);
-            throw $e;
+    /**
+     * @return bool false when the website does not exist; then its whitelist does not exist either
+     * @throws AnalyticsApiException
+     */
+    private function removeHost(string $action, Attachment $attachment, string $host): bool
+    {
+        if ($this->apiClient->removeWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host) === WhitelistRemoval::WebsiteNotFound) {
+            $this->logger->warning($action . ': the website does not exist. Only the settings change.', ['siteIdentifier' => $attachment->siteIdentifier, 'websiteId' => $attachment->websiteId]);
+            return false;
         }
-
-        // The storage cannot remove a value, so detach writes empty values.
-        $emptied = array_fill_keys(self::ATTACHED_SETTINGS, '');
-        try {
-            $this->writeSettings($site, [...$emptied, 'attachedTo' => '', 'attachedHosts' => []], ['attachedTo' => '']);
-        } catch (AnalyticsApiException $e) {
-            // The site still tracks into the website with the old settings, so the hosts must go back on the whitelist.
-            $this->logger->error('Detach: settings could not be written.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e->getMessage()]);
-            $this->rollBack('Detach', $siteIdentifier, $removed, $addHost);
-            throw $e;
-        }
-
-        $this->logger->info('Site detached from the active site.', ['siteIdentifier' => $siteIdentifier, 'websiteId' => $websiteId, 'hosts' => $hosts]);
+        return true;
     }
 
     /**
@@ -336,14 +360,14 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
      * @param list<string> $hosts
      * @param callable(string): mixed $undo
      */
-    private function rollBack(string $action, string $siteIdentifier, array $hosts, callable $undo): void
+    private function rollBack(string $action, Attachment $attachment, array $hosts, callable $undo): void
     {
         foreach ($hosts as $host) {
             try {
                 $undo($host);
-                $this->logger->info($action . ': whitelist change rolled back.', ['siteIdentifier' => $siteIdentifier, 'host' => $host]);
+                $this->logger->info($action . ': whitelist change rolled back.', ['siteIdentifier' => $attachment->siteIdentifier, 'host' => $host]);
             } catch (\Throwable $e) {
-                $this->logger->error($action . ': rollback of the whitelist change failed. Correct the whitelisted domains manually.', ['siteIdentifier' => $siteIdentifier, 'host' => $host, 'exception' => $e->getMessage()]);
+                $this->logger->error($action . ': rollback of the whitelist change failed. Correct the whitelisted domains manually.', ['siteIdentifier' => $attachment->siteIdentifier, 'host' => $host, 'exception' => $e->getMessage()]);
             }
         }
     }

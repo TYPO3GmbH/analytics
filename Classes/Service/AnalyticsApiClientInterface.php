@@ -52,10 +52,16 @@ interface AnalyticsApiClientInterface
     public function addWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $domain): array;
 
     /**
+     * @return list<string> the whitelisted domains of the website, in ASCII form
+     * @throws AnalyticsApiException
+     */
+    public function listWhitelistedDomains(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): array;
+
+    /**
      * Removes a domain from the whitelist of a website.
      *
      * @param string $host host name only, it is part of the URL path
      * @throws AnalyticsApiException
      */
-    public function removeWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $host): void;
+    public function removeWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $host): WhitelistRemoval;
 }

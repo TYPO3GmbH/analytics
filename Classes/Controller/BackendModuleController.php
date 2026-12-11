@@ -129,7 +129,7 @@ final readonly class BackendModuleController
         // An attached site also has a websiteId. A new registration would keep its attach settings.
         if ($this->siteDataStorage->getString($site, 'websiteId') !== '') {
             $this->logger->warning('Register rejected: the site is already registered or attached.', ['siteIdentifier' => $siteIdentifier]);
-            return new JsonResponse($this->errorPayload('flash.invalidInput'), 400);
+            return new JsonResponse($this->errorPayload('flash.siteChanged'), 409);
         }
 
         try {
@@ -185,14 +185,19 @@ final readonly class BackendModuleController
             return new JsonResponse($this->errorPayload('flash.siteNotAttachable', [$siteIdentifier]), 400);
         }
 
-        // registeredSiteOptions() lists only the sites that the user can access.
-        $accessibleRegistered = array_column($this->siteDataProvider->registeredSiteOptions(), 'identifier');
-        $targetStatus = in_array($targetSiteIdentifier, $accessibleRegistered, true)
-            ? $this->analyticsStatusService->getStatus($target)
-            : null;
         if ($this->siteDataStorage->getString($site, 'websiteId') !== '') {
             $this->logger->warning('Attach rejected: the site is registered or attached.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
             return new JsonResponse($this->errorPayload('flash.siteChanged'), 409);
+        }
+        // registeredSiteOptions() lists only the sites that the user can access.
+        if (!in_array($targetSiteIdentifier, array_column($this->siteDataProvider->registeredSiteOptions(), 'identifier'), true)) {
+            $this->logger->warning('Attach rejected: the target site is not registered.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
+            return new JsonResponse($this->errorPayload('flash.invalidInput'), 400);
+        }
+        $targetStatus = $this->analyticsStatusService->getStatus($target);
+        if ($targetStatus === null) {
+            $this->logger->error('Attach: status fetch of the target site failed.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
+            return new JsonResponse($this->errorPayload('flash.statusFetchFailed'), 500);
         }
         if (($targetStatus['status'] ?? '') !== 'active') {
             $this->logger->warning('Attach rejected: the target site is not active.', ['siteIdentifier' => $siteIdentifier, 'target' => $targetSiteIdentifier]);
