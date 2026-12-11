@@ -31,6 +31,7 @@ use T3G\Analytics\Service\SiteDataProvider;
 use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteProvisioningLock;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Service\TrackingCodeScript;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -198,6 +199,7 @@ final class BackendModuleControllerTest extends UnitTestCase
             $connectionPool,
             $this->uriBuilder,
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
+            new TrackingCodeScript(),
         );
 
         $moduleHelper = new ModuleConfigurator(

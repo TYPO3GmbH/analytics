@@ -32,6 +32,7 @@ use T3G\Analytics\Service\SiteDataStorage;
 use T3G\Analytics\Service\SiteProvisioningLock;
 use T3G\Analytics\Service\SiteDataStorageInterface;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Service\TrackingCodeScript;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
@@ -527,6 +528,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $this->get(ConnectionPool::class),
             $this->get(UriBuilder::class),
             new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
+            new TrackingCodeScript(),
         );
 
         $moduleHelper = new ModuleConfigurator(
