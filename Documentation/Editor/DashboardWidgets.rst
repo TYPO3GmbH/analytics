@@ -31,6 +31,54 @@ All v14+ widgets share two common settings:
         -   Appends the site name and period in parentheses to the title,
             e.g. :guilabel:`Traffic Sources (My Site · 7 days)`.
 
+..  _widgets-shared-analytics:
+
+Data of the selected site
+=========================
+
+A site can use the analytics of an active site. See
+:ref:`backend-module`. Then the analytics of the active site contain the data
+of both sites. Each widget shows only the data of the pages on the domains of
+the selected site. The widget uses the base of the site and the bases of all
+site languages. The widget uses only the bases that are valid in the current
+application context, not the ``baseVariants``. See
+:ref:`backend-module-domains`.
+
+A widget of a site without attached sites shows all data of the analytics, as
+the dashboard does. When a site is attached, the widgets of the active site
+also show only the data of the domains of the active site. The widgets then
+do not show the visits on other domains of the analytics, for example on a
+``www`` domain that is not a base of the site. The dashboard shows all data.
+
+..  important::
+    A widget selects the pages whose URL contains the domain of the site. The
+    domain :samp:`example.com` thus also selects the pages of
+    :samp:`example.com.au`. When an active site and its attached site have such
+    domains, the widgets of both sites show the data of both domains. Do not
+    attach a site with such a domain. Register the site as a new site.
+
+    The URL of a page can also contain the domain of another site in a
+    parameter, for example in a return URL. The widgets of that other site
+    then also count this page.
+
+A site that shares its analytics with other sites must have a domain in its
+base. Without a domain, the widgets of the site show no data.
+
+The :guilabel:`Show in Analytics` link of a widget works like this:
+
+-   For an active site, the link opens the dashboard of this site. The widget
+    shows the link only when you have access to the root page of the site.
+-   For an attached site, the link opens the main dashboard of the active
+    site. The dashboard shows only the data of the domain of the attached
+    site. The widget shows the link only when you have access to the root
+    page of the active site.
+-   For an attached site with languages on other domains, the widget shows
+    no link. The link can filter the dashboard by one domain only.
+-   The filter of the link applies to this visit only. The dashboard removes
+    the filters that you saved before.
+-   The filter of the link does not control access. In the dashboard, you
+    can remove the filter and see the data of all sites of the analytics.
+
 
 ..  _widget-traffic-graph:
 
