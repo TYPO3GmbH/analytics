@@ -6,6 +6,64 @@
 Changelog
 =========
 
+..  _changelog-1.2.0:
+
+1.2.0
+=====
+
+..  important::
+
+    Do these steps after the update:
+
+    #.  Run the upgrade wizard `analytics_siteDataNamespaceMigration`.
+        The Analytics module shows a reminder for each site that needs the
+        wizard. Until the wizard runs, the extension also reads the old
+        values.
+    #.  Flush the page cache. Pages in the page cache do not contain the
+        tracking code until their cache lifetime ends.
+
+    After the upgrade wizard, version 1.1.1 and lower cannot read the site
+    data.
+
+Important changes
+-----------------
+
+*   [!!!][TASK] Store the site data below `plugin.tx_analytics.settings` (#44)
+
+Features
+--------
+
+*   [FEATURE] Attach a site to an active site and detach it again (#29)
+*   [FEATURE] Show only the data of the selected site in the widgets (#49)
+*   [FEATURE] Synchronize the whitelisted domains with the domains of a
+    site (#54)
+*   [FEATURE] Allow a separate file for the site data (#42)
+*   [TASK] UI overhaul for site list, page module and site performance
+    widget (#26)
+
+Hardening
+---------
+
+*   [BUGFIX] Allow the tracking code in the frontend CSP (#33)
+*   [FEATURE] Show a warning for a tracking code with an unknown format (#52)
+*   [BUGFIX] Let only one request register a site or create its API key (#34)
+*   [TASK] Encode the websiteId in API URLs and accept only UUIDs (#35)
+*   [TASK] Do not follow redirects in API requests (#36)
+*   [TASK] Mark secrets as sensitive parameters (#37)
+*   [BUGFIX] Match the site and language base of top pages only at a
+    boundary (#38)
+*   [TASK] Load the dashboard and checkout iframes only from https URLs (#39)
+*   [BUGFIX] Validate the email address before the registration (#40)
+
+Other changes
+-------------
+
+*   [TASK] Clean up the analytics data client and render the page
+    performance bar with Fluid (#30)
+*   [TASK] Add subcategories for dashboard and cache extension settings (#47)
+*   [TASK] Remove duplicate labels and address the user formally (#48)
+
+
 ..  _changelog-1.1.1:
 
 1.1.1

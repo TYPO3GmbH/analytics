@@ -44,7 +44,7 @@
       "T3G\\Analytics\\Tests\\": "Tests/"
     }
   },
-  "version": "1.1.1",
+  "version": "1.2.0",
   "extra": {
     "typo3/cms": {
       "extension-key": "analytics",
