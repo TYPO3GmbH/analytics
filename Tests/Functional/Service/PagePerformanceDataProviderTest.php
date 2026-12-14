@@ -11,7 +11,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use T3G\Analytics\Service\CipherService;
-use T3G\Analytics\Service\PagePerformanceBarBuilder;
+use T3G\Analytics\Service\PagePerformanceDataProvider;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
@@ -20,7 +20,7 @@ use TYPO3\CMS\Core\Configuration\SiteWriter;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
-final class PagePerformanceBarBuilderTest extends FunctionalTestCase
+final class PagePerformanceDataProviderTest extends FunctionalTestCase
 {
     private const EDITOR = 1;
 
@@ -62,14 +62,14 @@ final class PagePerformanceBarBuilderTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function buildHtmlRequestsThePageDataForAValidExternalWebsiteId(): void
+    public function getMetricsRequestsThePageDataForAValidExternalWebsiteId(): void
     {
         $this->mockHandler->append(
             new Response(200, [], '{"payload":[]}'),
             new Response(200, [], '{"payload":[]}'),
         );
 
-        $this->buildHtml(AnalyticsIds::EXTERNAL_WEBSITE_ID);
+        $this->getMetrics(AnalyticsIds::EXTERNAL_WEBSITE_ID);
 
         self::assertNotCount(0, $this->httpHistory);
         self::assertStringContainsString('/' . AnalyticsIds::EXTERNAL_WEBSITE_ID . '/', (string)$this->httpHistory[0]['request']->getUri());
@@ -84,16 +84,16 @@ final class PagePerformanceBarBuilderTest extends FunctionalTestCase
 
     #[Test]
     #[DataProvider('invalidExternalWebsiteIdDataProvider')]
-    public function buildHtmlSendsNoRequestForAStoredExternalWebsiteIdThatIsNoUuid(string $externalWebsiteId): void
+    public function getMetricsSendsNoRequestForAStoredExternalWebsiteIdThatIsNoUuid(string $externalWebsiteId): void
     {
         $this->mockHandler->append(new Response(200, [], '{"payload":[]}'));
 
-        $this->buildHtml($externalWebsiteId);
+        $this->getMetrics($externalWebsiteId);
 
         self::assertCount(0, $this->httpHistory);
     }
 
-    private function buildHtml(string $externalWebsiteId): void
+    private function getMetrics(string $externalWebsiteId): void
     {
         $siteWriter = $this->get(SiteWriter::class);
         $siteWriter->write('main', [
@@ -110,6 +110,6 @@ final class PagePerformanceBarBuilderTest extends FunctionalTestCase
         ]));
         $site = $this->get(SiteFinder::class)->getSiteByIdentifier('main');
 
-        $this->get(PagePerformanceBarBuilder::class)->buildHtml(1, $site, null, 7, [], '');
+        $this->get(PagePerformanceDataProvider::class)->getMetrics(1, $site, null, 7);
     }
 }
