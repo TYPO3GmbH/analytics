@@ -12,8 +12,9 @@ use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Locking\LockingStrategyInterface;
 
 /**
- * Lets only one request at a time register a site or create its API key. Without the lock,
- * parallel requests can register a site two times or create a second API key.
+ * Lets only one request at a time register, attach or detach a site or write its API key.
+ * Without the lock, parallel requests can register a site two times, change the whitelisted
+ * domains two times or create a second API key.
  *
  * The lock does not wait. When another request holds it, the callback does not run. A lock
  * that is not available, for example because var/lock is read-only, is an error and not a
@@ -42,7 +43,7 @@ final readonly class SiteProvisioningLock
             $locker = $this->lockFactory->createLocker('analytics-site-provisioning-' . $siteIdentifier, self::MODE);
             $acquired = $locker->acquire(self::MODE);
         } catch (LockAcquireWouldBlockException $e) {
-            throw new SiteProvisioningLockedException('Another request registers site "' . $siteIdentifier . '" or creates its API key.', 1796736947, $e);
+            throw new SiteProvisioningLockedException('Another request changes site "' . $siteIdentifier . '".', 1796736947, $e);
         }
         if (!$acquired) {
             // For example, flock() is not available on the file system of var/lock.

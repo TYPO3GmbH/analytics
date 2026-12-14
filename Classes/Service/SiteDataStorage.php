@@ -290,7 +290,7 @@ final readonly class SiteDataStorage implements SiteDataStorageInterface
     {
         $fileName = $this->getFileName($site);
         $content = '# Written by the TYPO3 Analytics extension. Do not edit and do not commit this file.' . "\n"
-            . Yaml::dump($data, 99, 2);
+            . Yaml::dump($data, 99, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
         // Atomic write: a request never reads a half-written file.
         $temporaryFileName = $fileName . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (@file_put_contents($temporaryFileName, $content) === false) {

@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\Test;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use T3G\Analytics\Service\AnalyticsApiClient;
+use T3G\Analytics\Service\WhitelistRemoval;
 use T3G\Analytics\Service\ApiExceptionExtractor;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
@@ -200,5 +201,119 @@ final class AnalyticsApiClientTest extends UnitTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(new \stdClass(), JSON_THROW_ON_ERROR)));
 
         self::assertNull($this->subject->fetchDashboardUrl(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret'));
+    }
+
+    #[Test]
+    public function addWhitelistedDomainSignsTheBodyAndReturnsDomains(): void
+    {
+        $this->mockHandler->append(new Response(200, [], '{"domains":["site6.example.com"]}'));
+
+        $result = $this->subject->addWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'https://site6.example.com');
+
+        self::assertSame(['site6.example.com'], $result);
+        $request = $this->httpHistory[0]['request'];
+        self::assertSame('POST', $request->getMethod());
+        self::assertStringEndsWith('/website/' . AnalyticsIds::WEBSITE_ID . '/whitelisted-domains', $request->getUri()->getPath());
+        self::assertSame('{"domain":"https:\\/\\/site6.example.com"}', (string)$request->getBody());
+        // The middleware checks the content hash of the body against the signed hash.
+        self::assertSame(hash('sha256', (string)$request->getBody()), $request->getHeaderLine('X-Content-Hash'));
+        self::assertStringStartsWith('HMAC ' . AnalyticsIds::INSTANCE_ID . ':', $request->getHeaderLine('Authorization'));
+    }
+
+    #[Test]
+    public function addWhitelistedDomainThrowsOnHttpError(): void
+    {
+        $this->mockHandler->append(new Response(400, [], '{"detail":"The domain is the primary domain of the website."}'));
+
+        $this->expectException(AnalyticsApiException::class);
+
+        $this->subject->addWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'https://example.com');
+    }
+
+    #[Test]
+    public function removeWhitelistedDomainSendsSignedDeleteWithHostInPath(): void
+    {
+        $this->mockHandler->append(new Response(204));
+
+        $result = $this->subject->removeWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'site6.example.com');
+
+        self::assertSame(WhitelistRemoval::Removed, $result);
+        $request = $this->httpHistory[0]['request'];
+        self::assertSame('DELETE', $request->getMethod());
+        self::assertStringEndsWith('/website/' . AnalyticsIds::WEBSITE_ID . '/whitelisted-domains/site6.example.com', $request->getUri()->getPath());
+        self::assertSame(hash('sha256', ''), $request->getHeaderLine('X-Content-Hash'));
+        self::assertStringStartsWith('HMAC ' . AnalyticsIds::INSTANCE_ID . ':', $request->getHeaderLine('Authorization'));
+    }
+
+    #[Test]
+    public function removeWhitelistedDomainReportsAnUnknownWebsite(): void
+    {
+        $this->mockHandler->append(new Response(404, [], '{"detail":"Website not found"}'));
+
+        $result = $this->subject->removeWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'site6.example.com');
+
+        self::assertSame(WhitelistRemoval::WebsiteNotFound, $result);
+    }
+
+    #[Test]
+    public function removeWhitelistedDomainThrowsOnHttpError(): void
+    {
+        $this->mockHandler->append(new Response(400, [], '{"detail":"The domain is the primary domain of the website."}'));
+
+        try {
+            $this->subject->removeWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'site6.example.com');
+            self::fail('Expected an AnalyticsApiException.');
+        } catch (AnalyticsApiException $e) {
+            self::assertSame(400, $e->statusCode);
+            self::assertSame('The domain is the primary domain of the website.', $e->reason);
+        }
+    }
+
+    #[Test]
+    public function listWhitelistedDomainsSendsASignedGetAndReturnsTheDomains(): void
+    {
+        $this->mockHandler->append(new Response(200, [], '{"domains":["site6.example.com","*.example.org"]}'));
+
+        $result = $this->subject->listWhitelistedDomains(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret');
+
+        self::assertSame(['site6.example.com', '*.example.org'], $result);
+        $request = $this->httpHistory[0]['request'];
+        self::assertSame('GET', $request->getMethod());
+        self::assertStringEndsWith('/website/' . AnalyticsIds::WEBSITE_ID . '/whitelisted-domains', $request->getUri()->getPath());
+        self::assertStringStartsWith('HMAC ' . AnalyticsIds::INSTANCE_ID . ':', $request->getHeaderLine('Authorization'));
+    }
+
+    public static function listWhitelistedDomainsErrorResponses(): \Generator
+    {
+        yield 'unknown website' => [new Response(404, [], '{"detail":"Website not found"}'), 404];
+        yield 'redirect' => [new Response(302, ['Location' => 'https://example.com/'], ''), 302];
+    }
+
+    #[Test]
+    #[DataProvider('listWhitelistedDomainsErrorResponses')]
+    public function listWhitelistedDomainsThrowsOnAnErrorResponse(Response $response, int $expectedStatusCode): void
+    {
+        $this->mockHandler->append($response);
+
+        try {
+            $this->subject->listWhitelistedDomains(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret');
+            self::fail('Expected an AnalyticsApiException.');
+        } catch (AnalyticsApiException $e) {
+            self::assertSame($expectedStatusCode, $e->statusCode);
+        }
+    }
+
+    #[Test]
+    public function removeWhitelistedDomainThrowsOnARedirect(): void
+    {
+        $this->mockHandler->append(new Response(302, ['Location' => 'https://example.com/'], ''));
+
+        try {
+            $this->subject->removeWhitelistedDomain(AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID, 'my-secret', 'site6.example.com');
+            self::fail('Expected an AnalyticsApiException.');
+        } catch (AnalyticsApiException $e) {
+            self::assertSame(302, $e->statusCode);
+            self::assertCount(1, $this->httpHistory);
+        }
     }
 }
