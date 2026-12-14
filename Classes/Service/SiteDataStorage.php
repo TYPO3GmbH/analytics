@@ -142,7 +142,7 @@ final readonly class SiteDataStorage implements SiteDataStorageInterface
     }
 
     /**
-     * The middleware reads several values in each frontend request: parse the file only once.
+     * A request reads several values: parse the file only once.
      *
      * @return array<string, mixed>|null the values below SETTINGS_PATH, null when the file does not exist or contains no values of the extension
      */

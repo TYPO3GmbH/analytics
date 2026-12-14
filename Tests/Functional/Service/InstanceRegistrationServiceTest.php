@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\AnalyticsApiClient;
@@ -86,6 +87,7 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
             $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
     }
 

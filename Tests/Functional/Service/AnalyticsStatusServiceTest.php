@@ -10,6 +10,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\AnalyticsApiClient;
@@ -87,6 +88,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
             $this->get(SiteFinder::class),
             $this->get(InstanceRegistrationServiceInterface::class),
             $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
     }
 

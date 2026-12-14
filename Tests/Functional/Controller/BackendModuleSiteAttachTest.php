@@ -16,6 +16,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Command\SyncWhitelistedHostsCommand;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Controller\BackendModuleController;
@@ -30,6 +31,9 @@ use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Core\Cache\Backend\NullBackend;
+use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
+use TYPO3\CMS\Core\Cache\CacheManager;
+use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Configuration\SiteWriter;
@@ -100,6 +104,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
             'caching' => [
                 'cacheConfigurations' => [
                     'core' => ['backend' => NullBackend::class],
+                    'pages' => ['backend' => Typo3DatabaseBackend::class],
                 ],
             ],
         ],
@@ -476,6 +481,30 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
         self::assertStringContainsString('/website/' . AnalyticsIds::WEBSITE_ID . '/', $deleteRequests[0]->getUri()->getPath());
         // Detach removes the copied credentials and keeps the own settings of the site.
         self::assertSame(['customSetting' => 'attached'], $this->localSettings('site-attached'));
+    }
+
+    #[Test]
+    public function attachRemovesTheCachedPagesOfTheSite(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->cachePageOf('site-second');
+
+        $response = $this->attach('site-second', 'site-main');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertFalse($this->pageCache()->has('page-site-second'), 'The cached pages do not contain the tracking code.');
+    }
+
+    #[Test]
+    public function detachRemovesTheCachedPagesOfTheSite(): void
+    {
+        $this->setUpBackendUser(self::MANAGER);
+        $this->cachePageOf('site-attached');
+
+        $response = $this->detach('site-attached');
+
+        self::assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        self::assertFalse($this->pageCache()->has('page-site-attached'), 'The cached pages contain the tracking code.');
     }
 
     #[Test]
@@ -1623,6 +1652,18 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     private function textsOf(\DOMNodeList $nodes): array
     {
         return array_values(array_map(static fn (\DOMNode $node): string => trim($node->textContent), iterator_to_array($nodes)));
+    }
+
+    private function pageCache(): FrontendInterface
+    {
+        return $this->get(CacheManager::class)->getCache('pages');
+    }
+
+    private function cachePageOf(string $siteIdentifier): void
+    {
+        $site = $this->get(SiteFinder::class)->getSiteByIdentifier($siteIdentifier);
+        $this->pageCache()->set('page-' . $siteIdentifier, '<html></html>', [$this->get(TrackingCodePageCacheInterface::class)->getTag($site)]);
+        self::assertTrue($this->pageCache()->has('page-' . $siteIdentifier));
     }
 
     private function attach(string $siteIdentifier, string $targetSiteIdentifier): ResponseInterface

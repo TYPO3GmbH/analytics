@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Exception\AnalyticsApiException;
@@ -87,6 +88,7 @@ final class InstanceRegistrationServiceTest extends UnitTestCase
             $this->writeGuard,
             new NullLogger(),
             new SiteProvisioningLock(new LockFactory()),
+            $this->createStub(TrackingCodePageCacheInterface::class),
         );
     }
 

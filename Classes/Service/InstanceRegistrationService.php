@@ -6,6 +6,7 @@ namespace T3G\Analytics\Service;
 
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\UuidV4;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use T3G\Analytics\Exception\SiteAlreadyRegisteredException;
 use T3G\Analytics\Exception\SiteNotAttachedException;
@@ -23,6 +24,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
         private SiteSettingsWriteVerifierInterface $writeGuard,
         private LoggerInterface $logger,
         private SiteProvisioningLock $provisioningLock,
+        private TrackingCodePageCacheInterface $trackingCodePageCache,
     ) {
     }
 
@@ -153,6 +155,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
             }
             // The storage cannot remove a value, so detach writes empty values.
             $this->writeSettings($site, [...array_fill_keys(self::ATTACHED_SETTINGS, ''), 'attachedTo' => '', 'whitelistedHosts' => [], 'syncedHosts' => []], ['attachedTo' => '']);
+            $this->trackingCodePageCache->flush($site);
         } catch (AnalyticsApiException $e) {
             $this->logger->error('Detach failed.', ['siteIdentifier' => $attachment->siteIdentifier, 'reason' => $e->reason]);
             $this->rollBack('Detach', $attachment, $removed, fn (string $host) => $this->apiClient->addWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host));
@@ -244,6 +247,7 @@ readonly class InstanceRegistrationService implements InstanceRegistrationServic
                 $copied[$key] = $targetData[$key] ?? '';
             }
             $this->writeSettings($site, [...$copied, 'attachedTo' => $target->getIdentifier(), 'whitelistedHosts' => $stored, 'syncedHosts' => $hosts], ['websiteId' => $websiteId]);
+            $this->trackingCodePageCache->flush($site);
         } catch (AnalyticsApiException $e) {
             $this->logger->error($action . ' failed.', ['siteIdentifier' => $attachment->siteIdentifier, 'target' => $target->getIdentifier(), 'reason' => $e->reason]);
             $this->rollBack($action, $attachment, $added, fn (string $host) => $this->apiClient->removeWhitelistedDomain($attachment->websiteId, $attachment->instanceId, $attachment->instanceSecret, $host));

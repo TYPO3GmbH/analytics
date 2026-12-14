@@ -14,6 +14,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Yaml\Yaml;
 use T3G\Analytics\Backend\ModuleConfigurator;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Controller\BackendModuleController;
@@ -517,6 +518,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $this->get(SiteFinder::class),
             $this->get(InstanceRegistrationServiceInterface::class),
             $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
 
         $pageAccessChecker = $this->createMock(BackendPageAccessCheckerInterface::class);
@@ -543,6 +545,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
             $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
 
         $apiKeyService = new ApiKeyService(

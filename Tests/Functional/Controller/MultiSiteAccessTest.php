@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use T3G\Analytics\Backend\ModuleConfigurator;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Controller\BackendModuleController;
@@ -404,6 +405,7 @@ final class MultiSiteAccessTest extends FunctionalTestCase
             $this->get(SiteFinder::class),
             $this->get(InstanceRegistrationServiceInterface::class),
             $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
         $this->statusService = $statusService;
 
@@ -428,6 +430,7 @@ final class MultiSiteAccessTest extends FunctionalTestCase
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
             $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
 
         $apiKeyService = new ApiKeyService(
