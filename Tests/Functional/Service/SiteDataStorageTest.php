@@ -156,9 +156,9 @@ final class SiteDataStorageTest extends FunctionalTestCase
     {
         $subject = $this->buildSubject(self::DATA_PATH);
 
-        $subject->write($this->site(), ['attachedHosts' => []]);
+        $subject->write($this->site(), ['whitelistedHosts' => []]);
 
-        self::assertStringContainsString('attachedHosts: []', (string)file_get_contents($this->dataDirectory() . '/main.yaml'));
+        self::assertStringContainsString('whitelistedHosts: []', (string)file_get_contents($this->dataDirectory() . '/main.yaml'));
     }
 
     #[Test]
