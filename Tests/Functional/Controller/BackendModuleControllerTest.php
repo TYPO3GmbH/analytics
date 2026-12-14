@@ -8,28 +8,45 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
-use T3G\Analytics\Configuration\ApiConfiguration;
-use T3G\Analytics\Controller\BackendModuleController;
+use Symfony\Component\Yaml\Yaml;
 use T3G\Analytics\Backend\ModuleConfigurator;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
+use T3G\Analytics\Configuration\ApiConfiguration;
+use T3G\Analytics\Configuration\SiteDataConfiguration;
+use T3G\Analytics\Controller\BackendModuleController;
 use T3G\Analytics\Service\AnalyticsApiClient;
 use T3G\Analytics\Service\AnalyticsStatusService;
 use T3G\Analytics\Service\ApiExceptionExtractor;
+use T3G\Analytics\Service\ApiKeyService;
+use T3G\Analytics\Service\BackendPageAccessCheckerInterface;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
-use T3G\Analytics\Service\ApiKeyService;
 use T3G\Analytics\Service\InstanceRegistrationService;
+use T3G\Analytics\Service\SiteDataNamespaceMigration;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataProvider;
+use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
+use T3G\Analytics\Service\SiteDataStorageInterface;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
-use T3G\Analytics\Service\BackendPageAccessCheckerInterface;
+use T3G\Analytics\Service\TrackingCodeScript;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
+use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
+use T3G\Analytics\Tests\Functional\Fixtures\WidgetAccessUsers;
 use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
+use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Configuration\SiteWriter;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\Client\GuzzleClientFactory;
@@ -38,8 +55,8 @@ use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Messaging\FlashMessageService;
-use TYPO3\CMS\Core\Settings\Settings;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\Entity\SiteSettings;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -103,6 +120,27 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('text/html', $response->getHeaderLine('Content-Type'));
     }
 
+    #[Test]
+    public function indexActionRemindsTheUserToRunTheUpgradeWizardForASiteWithValuesOnTheTopLevel(): void
+    {
+        $this->writeSite('legacy', "status: inactive\n");
+        $this->writeSite('current', Yaml::dump(SiteDataSettings::tree(['status' => 'inactive']), 99, 2));
+
+        $body = (string)$this->buildController()->indexAction($this->buildModuleRequest('GET', '/module/site/analytics'))->getBody();
+
+        self::assertStringContainsString('These sites store the analytics data in an old format or in settings.yaml instead of the separate file: legacy.', $body);
+    }
+
+    #[Test]
+    public function indexActionDoesNotShowTheUpgradeWizardMessageWithoutValuesOnTheTopLevel(): void
+    {
+        $this->writeSite('current', Yaml::dump(SiteDataSettings::tree(['status' => 'inactive']), 99, 2));
+
+        $body = (string)$this->buildController()->indexAction($this->buildModuleRequest('GET', '/module/site/analytics'))->getBody();
+
+        self::assertStringNotContainsString('old format', $body);
+    }
+
     /** dashboardAction – happy path */
 
     #[Test]
@@ -112,7 +150,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(['dashboardUrl' => $dashboardUrl])));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
 
@@ -136,7 +174,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(['checkoutUrl' => $managePlanUrl])));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
 
@@ -178,6 +216,56 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         self::assertSame(302, $response->getStatusCode());
     }
 
+    #[Test]
+    public function dashboardActionRendersIframeOriginWithLowercaseHostAndPort(): void
+    {
+        $this->mockHandler->append(new Response(200, [], json_encode(['dashboardUrl' => 'https://App.Example.com:8443/dashboard?token=jwt'], JSON_THROW_ON_ERROR)));
+        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
+
+        $response = $this->buildController($siteFinder)->dashboardAction(
+            $this->buildModuleRequest('GET', '/module/site/analytics/dashboard')->withQueryParams(['siteIdentifier' => 'main'])
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString(
+            'var iframeOrigin = ' . json_encode('https://app.example.com:8443') . ';',
+            (string)$response->getBody()
+        );
+    }
+
+    public static function urlThatIsNotHttpsDataProvider(): \Generator
+    {
+        foreach (['dashboardAction' => 'dashboardUrl', 'managePlanAction' => 'checkoutUrl'] as $action => $responseKey) {
+            yield $action . ' with http' => [$action, $responseKey, 'http://example.com/dashboard?token=jwt'];
+            yield $action . ' with javascript' => [$action, $responseKey, 'javascript:alert(1)'];
+            yield $action . ' with protocol-relative URL' => [$action, $responseKey, '//example.com/dashboard?token=jwt'];
+            yield $action . ' with relative URL' => [$action, $responseKey, '/dashboard?token=jwt'];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('urlThatIsNotHttpsDataProvider')]
+    public function iframeActionRedirectsWithErrorWhenUrlIsNotHttps(string $action, string $responseKey, string $url): void
+    {
+        $this->importCSVDataSet(WidgetAccessUsers::CSV);
+        $this->setUpBackendUser(WidgetAccessUsers::ADMIN);
+        $this->mockHandler->append(new Response(200, [], json_encode([$responseKey => $url], JSON_THROW_ON_ERROR)));
+        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
+        $flashMessageQueue = $this->get(FlashMessageService::class)->getMessageQueueByIdentifier();
+        $flashMessageQueue->getAllMessagesAndFlush();
+
+        $response = $this->buildController($siteFinder)->$action(
+            $this->buildModuleRequest('GET', '/module/site/analytics')->withQueryParams(['siteIdentifier' => 'main'])
+        );
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame((string)$this->get(UriBuilder::class)->buildUriFromRoute('site_analytics'), $response->getHeaderLine('Location'));
+        self::assertCount(1, $flashMessageQueue->getAllMessagesAndFlush());
+        self::assertCount(1, $this->httpHistory);
+    }
+
     /** invalidateStatusCacheAction */
 
     #[Test]
@@ -211,7 +299,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"key-uuid","apiKey":"key-value"}'));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
 
@@ -323,7 +411,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], '{"apiKeyId":"key-uuid","apiKey":"key-value"}'));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
         $request = (new ServerRequest(new Uri('https://example.com/module/site/analytics'), 'POST'))
@@ -345,7 +433,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $this->mockHandler->append(new Response(200, [], json_encode(['checkoutUrl' => $managePlanUrl])));
 
         $siteFinder = $this->createMock(SiteFinder::class);
-        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', 'w-123', 'i-456'));
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
 
         $controller = $this->buildController(siteFinder: $siteFinder);
         $request = $this->buildModuleRequest('GET', '/module/site/analytics/manage-plan')
@@ -394,6 +482,18 @@ final class BackendModuleControllerTest extends FunctionalTestCase
 
     /** Helpers */
 
+    private function writeSite(string $identifier, string $settingsYaml): void
+    {
+        $this->get(SiteWriter::class)->write($identifier, [
+            'rootPageId' => 1,
+            'base' => 'https://' . $identifier . '.example.com/',
+            'languages' => [
+                ['languageId' => 0, 'title' => 'English', 'locale' => 'en_US.UTF-8', 'base' => '/', 'enabled' => true],
+            ],
+        ]);
+        file_put_contents(Environment::getConfigPath() . '/sites/' . $identifier . '/settings.yaml', $settingsYaml);
+    }
+
     private function buildController(
         ?SiteFinder $siteFinder = null,
     ): BackendModuleController {
@@ -414,18 +514,25 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $apiClient,
             $cipherService,
             new NullLogger(),
-            $this->createMock(SiteSettingsService::class),
-            $this->createMock(SiteSettingsFactory::class),
+            new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->get(SiteFinder::class),
+            $this->get(InstanceRegistrationServiceInterface::class),
+            $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
+
+        $pageAccessChecker = $this->createMock(BackendPageAccessCheckerInterface::class);
+        $pageAccessChecker->method('userCanAccessPage')->willReturn(true);
 
         $siteDataProvider = new SiteDataProvider(
             $resolvedSiteFinder,
             $statusService,
-            $this->createMock(BackendPageAccessCheckerInterface::class),
+            $pageAccessChecker,
             $this->get(ConnectionPool::class),
             $this->get(UriBuilder::class),
-            new NullLogger(),
+            new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
+            new TrackingCodeScript(),
         );
 
         $moduleHelper = new ModuleConfigurator(
@@ -436,19 +543,21 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $registrationService = new InstanceRegistrationService(
             $apiClient,
             $cipherService,
-            $this->createMock(SiteSettingsService::class),
-            $this->createMock(SiteSettingsFactory::class),
+            new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
+            $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
 
         $apiKeyService = new ApiKeyService(
             $apiClient,
             $cipherService,
-            $this->createMock(SiteSettingsService::class),
-            $this->createMock(SiteSettingsFactory::class),
+            new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
             new NullLogger(),
+            $this->get(SiteProvisioningLock::class),
+            $this->get(SiteFinder::class),
         );
 
         return new BackendModuleController(
@@ -462,6 +571,9 @@ final class BackendModuleControllerTest extends FunctionalTestCase
             $moduleHelper,
             $siteDataProvider,
             $this->createMock(LoggerInterface::class),
+            $pageAccessChecker,
+            new SiteDataNamespaceMigration($this->get(SiteDataStorageInterface::class), $this->get(SiteDataConfiguration::class), $this->get(SiteWriter::class)),
+            $this->get(SiteDataStorageInterface::class),
         );
     }
 
@@ -520,11 +632,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
     {
         $encryptedSecret = (new CipherService())->encrypt('test-instance-secret');
 
-        $siteSettings = new SiteSettings(
-            new Settings([]),
-            ['websiteId' => $websiteId, 'instanceId' => $instanceId, 'instanceSecret' => $encryptedSecret],
-            []
-        );
+        $siteSettings = new SiteSettings(SiteDataSettings::settings(['websiteId' => $websiteId, 'instanceId' => $instanceId, 'instanceSecret' => $encryptedSecret]), [], []);
 
         $site = $this->createMock(Site::class);
         $site->method('getIdentifier')->willReturn($identifier);
@@ -542,7 +650,7 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         $site->method('getBase')->willReturn(new Uri('https://example.com'));
         $site->method('getConfiguration')->willReturn(['websiteTitle' => 'Example']);
         $site->method('getRootPageId')->willReturn(1);
-        $site->method('getSettings')->willReturn(new SiteSettings(new Settings([]), [], []));
+        $site->method('getSettings')->willReturn(new SiteSettings(SiteDataSettings::settings([]), [], []));
         return $site;
     }
 }

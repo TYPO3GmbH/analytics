@@ -11,8 +11,98 @@
             <trans-unit id="flash.siteNotFound" resname="flash.siteNotFound">
                 <source>Site not found.</source>
             </trans-unit>
+            <trans-unit id="flash.attachFailed" resname="flash.attachFailed">
+                <source>The site could not be attached to the active site: %s</source>
+            </trans-unit>
+            <trans-unit id="flash.siteNotAttachable" resname="flash.siteNotAttachable">
+                <source>Site "%s" cannot be attached. The site must have its own domain without a path. Register the site as a new site.</source>
+            </trans-unit>
+            <trans-unit id="flash.success.attached" resname="flash.success.attached">
+                <source>Site "%s" is now attached to site "%s".</source>
+            </trans-unit>
+            <trans-unit id="label.attachedTo" resname="label.attachedTo">
+                <source>Attached to</source>
+            </trans-unit>
+            <trans-unit id="label.hiddenActiveSite" resname="label.hiddenActiveSite">
+                <source>An active site that you cannot access</source>
+            </trans-unit>
+            <trans-unit id="badge.attached" resname="badge.attached">
+                <source>Attached</source>
+            </trans-unit>
+            <trans-unit id="flash.success.attached.title" resname="flash.success.attached.title">
+                <source>Site attached</source>
+            </trans-unit>
+            <trans-unit id="badge.status.active" resname="badge.status.active">
+                <source>Active</source>
+            </trans-unit>
+            <trans-unit id="badge.status.pending" resname="badge.status.pending">
+                <source>Pending</source>
+            </trans-unit>
+            <trans-unit id="badge.status.inactive" resname="badge.status.inactive">
+                <source>Inactive</source>
+            </trans-unit>
+            <trans-unit id="badge.status.cancelled" resname="badge.status.cancelled">
+                <source>Cancelled</source>
+            </trans-unit>
+            <trans-unit id="flash.siteAttached" resname="flash.siteAttached">
+                <source>Site "%s" is attached to site "%s". Open the dashboard and the plan of that site.</source>
+            </trans-unit>
+            <trans-unit id="flash.siteAttachedToHiddenSite" resname="flash.siteAttachedToHiddenSite">
+                <source>Site "%s" is attached to an active site. The site has no dashboard and no plan of its own.</source>
+            </trans-unit>
+            <trans-unit id="flash.detachFailed" resname="flash.detachFailed">
+                <source>The site could not be detached: %s</source>
+            </trans-unit>
+            <trans-unit id="flash.attachAgainFailed" resname="flash.attachAgainFailed">
+                <source>The status is up to date. These attached sites have a different website than the active site, and the module could not attach them again: %s. Details are in the TYPO3 log.</source>
+            </trans-unit>
+            <trans-unit id="flash.whitelistSyncFailed" resname="flash.whitelistSyncFailed">
+                <source>The status is up to date. The module could not update the whitelisted domains of these sites: %s. Details are in the TYPO3 log.</source>
+            </trans-unit>
+            <trans-unit id="flash.success.detached.title" resname="flash.success.detached.title">
+                <source>Site detached</source>
+            </trans-unit>
+            <trans-unit id="flash.success.detached" resname="flash.success.detached">
+                <source>Site "%s" is no longer attached to an active site.</source>
+            </trans-unit>
+            <trans-unit id="button.detach" resname="button.detach">
+                <source>Detach</source>
+            </trans-unit>
+            <trans-unit id="button.cancel" resname="button.cancel">
+                <source>Cancel</source>
+            </trans-unit>
+            <trans-unit id="modal.detach.title" resname="modal.detach.title">
+                <source>Detach "%s"?</source>
+            </trans-unit>
+            <trans-unit id="modal.detach.message" resname="modal.detach.message">
+                <source>The site stops tracking. The module removes the domains of the site from the whitelisted domains of site "%s". You can register the site or attach it to an active site again later.</source>
+            </trans-unit>
+            <trans-unit id="modal.detach.messageHiddenActiveSite" resname="modal.detach.messageHiddenActiveSite">
+                <source>The site stops tracking. The module removes the domains of the site from the whitelisted domains of its active site. You can register the site or attach it to an active site again later.</source>
+            </trans-unit>
+            <trans-unit id="modal.attach.title" resname="modal.attach.title">
+                <source>Attach "%1$s" to site "%2$s"?</source>
+            </trans-unit>
+            <trans-unit id="modal.attach.message" resname="modal.attach.message">
+                <source>Site "%1$s" sends its data to the analytics of site "%2$s". You cannot move this data to separate analytics later. You can detach the site again. The data from before the detach stays in the analytics of site "%2$s".</source>
+            </trans-unit>
             <trans-unit id="flash.registrationFailed" resname="flash.registrationFailed">
                 <source>Registration failed: %s</source>
+            </trans-unit>
+            <trans-unit id="flash.alreadyRegistered" resname="flash.alreadyRegistered">
+                <source>The site is already registered. Reload the page.</source>
+            </trans-unit>
+            <trans-unit id="flash.registrationInProgress" resname="flash.registrationInProgress">
+                <source>Another request registers the site at this time. Wait a moment and reload the page.</source>
+            </trans-unit>
+            <trans-unit id="flash.siteChangeInProgress" resname="flash.siteChangeInProgress">
+                <source>Another request changes the site at this time. Wait a moment and reload the page.</source>
+            </trans-unit>
+            <trans-unit id="flash.siteChanged" resname="flash.siteChanged">
+                <source>Another request registered or attached the site. Reload the page.</source>
+            </trans-unit>
+            <trans-unit id="flash.siteDetached" resname="flash.siteDetached">
+                <source>Another request detached the site. Reload the page.</source>
             </trans-unit>
             <trans-unit id="flash.apiResponseIncomplete" resname="flash.apiResponseIncomplete">
                 <source>API response incomplete.</source>
@@ -50,6 +140,15 @@
             <trans-unit id="label.siteTitle" resname="label.siteTitle">
                 <source>Site title</source>
             </trans-unit>
+            <trans-unit id="label.site" resname="label.site">
+                <source>Site</source>
+            </trans-unit>
+            <trans-unit id="label.actions" resname="label.actions">
+                <source>Actions</source>
+            </trans-unit>
+            <trans-unit id="label.detailsFor" resname="label.detailsFor">
+                <source>Details: %s</source>
+            </trans-unit>
             <trans-unit id="label.registeredSites" resname="label.registeredSites">
                 <source>Registered sites</source>
             </trans-unit>
@@ -78,13 +177,19 @@
                 <source>Valid until</source>
             </trans-unit>
             <trans-unit id="label.resetsAt" resname="label.resetsAt">
-                <source>resets at</source>
+                <source>Resets at</source>
             </trans-unit>
             <trans-unit id="badge.exhausted" resname="badge.exhausted">
-                <source>exhausted</source>
+                <source>Exhausted</source>
             </trans-unit>
             <trans-unit id="badge.lowCredits" resname="badge.lowCredits">
-                <source>low credits</source>
+                <source>Low credits</source>
+            </trans-unit>
+            <trans-unit id="badge.hostsChanged" resname="badge.hostsChanged">
+                <source>Domains changed</source>
+            </trans-unit>
+            <trans-unit id="label.hostsChanged" resname="label.hostsChanged">
+                <source>The domains of the site do not match its whitelisted domains. Click "Refresh status" in the row of the active site.</source>
             </trans-unit>
             <trans-unit id="message.touchpointsExhausted" resname="message.touchpointsExhausted">
                 <source>Your credits have been used up. Add more credits via</source>
@@ -92,11 +197,14 @@
             <trans-unit id="message.touchpointsLow" resname="message.touchpointsLow">
                 <source>Your credits are running low. Add more credits via</source>
             </trans-unit>
+            <trans-unit id="message.trackingCodeUnusable" resname="message.trackingCodeUnusable">
+                <source>The tracking code has an unknown format. The frontend pages do not contain the tracking code.</source>
+            </trans-unit>
             <trans-unit id="button.dashboard" resname="button.dashboard">
                 <source>Dashboard</source>
             </trans-unit>
             <trans-unit id="button.managePlan" resname="button.managePlan">
-                <source>Manage Plan</source>
+                <source>Manage plan</source>
             </trans-unit>
             <trans-unit id="button.subscribePlan" resname="button.subscribePlan">
                 <source>Subscribe plan</source>
@@ -110,6 +218,27 @@
             <trans-unit id="placeholder.registrationEmail" resname="placeholder.registrationEmail">
                 <source>Email address for registration</source>
             </trans-unit>
+            <trans-unit id="label.registrationMode" resname="label.registrationMode">
+                <source>What would you like to do with this site?</source>
+            </trans-unit>
+            <trans-unit id="label.registerNewSite" resname="label.registerNewSite">
+                <source>Register as a new site</source>
+            </trans-unit>
+            <trans-unit id="label.attachToSite" resname="label.attachToSite">
+                <source>Attach to an active site</source>
+            </trans-unit>
+            <trans-unit id="label.siteNotAttachable" resname="label.siteNotAttachable">
+                <source>You cannot attach this site to an active site. The site must have its own domain without a path, for example https://shop.example.com/. Register the site as a new site with its own tracking code.</source>
+            </trans-unit>
+            <trans-unit id="label.attachTarget" resname="label.attachTarget">
+                <source>Active site</source>
+            </trans-unit>
+            <trans-unit id="placeholder.attachTarget" resname="placeholder.attachTarget">
+                <source>Select an active site</source>
+            </trans-unit>
+            <trans-unit id="button.attach" resname="button.attach">
+                <source>Attach</source>
+            </trans-unit>
             <trans-unit id="button.refresh" resname="button.refresh">
                 <source>Refresh</source>
             </trans-unit>
@@ -117,10 +246,10 @@
                 <source>Back to overview</source>
             </trans-unit>
             <trans-unit id="label.availablePlans" resname="label.availablePlans">
-                <source>Available Plans</source>
+                <source>Available plans</source>
             </trans-unit>
             <trans-unit id="label.plans.heading" resname="label.plans.heading">
-                <source>Our Plans</source>
+                <source>Our plans</source>
             </trans-unit>
             <trans-unit id="label.plans.hide" resname="label.plans.hide">
                 <source>Hide price info</source>
@@ -168,7 +297,7 @@
                 <source>Contact us</source>
             </trans-unit>
             <trans-unit id="label.plans.custom.emailSubject" resname="label.plans.custom.emailSubject">
-                <source>Custom Plan Inquiry</source>
+                <source>Custom plan inquiry</source>
             </trans-unit>
             <trans-unit id="label.plans.custom.credits" resname="label.plans.custom.credits">
                 <source>More credits / month</source>
@@ -203,8 +332,14 @@
             <trans-unit id="pagePerformance.period" resname="pagePerformance.period">
                 <source>Period</source>
             </trans-unit>
-            <trans-unit id="pagePerformance.details" resname="pagePerformance.details">
-                <source>Details</source>
+            <trans-unit id="pagePerformance.showInAnalytics" resname="pagePerformance.showInAnalytics">
+                <source>Show in Analytics</source>
+            </trans-unit>
+            <trans-unit id="pagePerformance.showAllDetails" resname="pagePerformance.showAllDetails">
+                <source>Show all details</source>
+            </trans-unit>
+            <trans-unit id="pagePerformance.hideAllDetails" resname="pagePerformance.hideAllDetails">
+                <source>Hide all details</source>
             </trans-unit>
             <trans-unit id="pagePerformance.days" resname="pagePerformance.days">
                 <source>%d days</source>
@@ -245,9 +380,6 @@
             <trans-unit id="pagePerformance.tooltip.description.continuationRate" resname="pagePerformance.tooltip.description.continuationRate">
                 <source>The percentage of visitors who continued browsing after viewing this page. Calculated as 100% minus the bounce rate.</source>
             </trans-unit>
-            <trans-unit id="dashboardWidget.group.analytics" resname="dashboardWidget.group.analytics">
-                <source>Analytics</source>
-            </trans-unit>
             <trans-unit id="dashboardWidget.topPages.title" resname="dashboardWidget.topPages.title">
                 <source>Analytics: Top pages</source>
             </trans-unit>
@@ -281,9 +413,6 @@
             <trans-unit id="dashboardWidget.topPages.openInPageModule" resname="dashboardWidget.topPages.openInPageModule">
                 <source>Open in page module</source>
             </trans-unit>
-            <trans-unit id="dashboardWidget.group.analytics" resname="dashboardWidget.group.analytics">
-                <source>Analytics</source>
-            </trans-unit>
             <trans-unit id="dashboardWidget.sitePerformance.title" resname="dashboardWidget.sitePerformance.title">
                 <source>Analytics: Site performance</source>
             </trans-unit>
@@ -303,7 +432,7 @@
                 <source>Page views</source>
             </trans-unit>
             <trans-unit id="dashboardWidget.sitePerformance.visits" resname="dashboardWidget.sitePerformance.visits">
-                <source>Visits</source>
+                <source>Views</source>
             </trans-unit>
             <trans-unit id="dashboardWidget.sitePerformance.visitors" resname="dashboardWidget.sitePerformance.visitors">
                 <source>Visitors</source>
@@ -311,8 +440,8 @@
             <trans-unit id="dashboardWidget.sitePerformance.bounceRate" resname="dashboardWidget.sitePerformance.bounceRate">
                 <source>Avg. bounce rate</source>
             </trans-unit>
-            <trans-unit id="dashboardWidget.sitePerformance.averageVisitDuration" resname="dashboardWidget.sitePerformance.averageVisitDuration">
-                <source>Avg. visit duration</source>
+            <trans-unit id="dashboardWidget.sitePerformance.averageTimeOnPage" resname="dashboardWidget.sitePerformance.averageTimeOnPage">
+                <source>Avg. time on page</source>
             </trans-unit>
             <trans-unit id="dashboardWidget.sitePerformance.showAll" resname="dashboardWidget.sitePerformance.showAll">
                 <source>Show all</source>
@@ -320,8 +449,26 @@
             <trans-unit id="dashboardWidget.sitePerformance.comparedToPreviousPeriod" resname="dashboardWidget.sitePerformance.comparedToPreviousPeriod">
                 <source>Compared to previous period</source>
             </trans-unit>
-            <trans-unit id="dashboardWidget.group.analytics" resname="dashboardWidget.group.analytics">
-                <source>TYPO3 Analytics</source>
+            <trans-unit id="dashboardWidget.sitePerformance.comparedToPreviousPeriodInPercentagePoints" resname="dashboardWidget.sitePerformance.comparedToPreviousPeriodInPercentagePoints">
+                <source>Percentage points compared to previous period</source>
+            </trans-unit>
+            <trans-unit id="trendNote.noPreviousVisits" resname="trendNote.noPreviousVisits">
+                <source>No visits in the previous period. There is no value to compare with.</source>
+            </trans-unit>
+            <trans-unit id="trendNote.previousUnavailable" resname="trendNote.previousUnavailable">
+                <source>The values of the previous period are not available.</source>
+            </trans-unit>
+            <trans-unit id="dashboardWidget.sitePerformance.description.visits" resname="dashboardWidget.sitePerformance.description.visits">
+                <source>The number of page views on this site in the selected period.</source>
+            </trans-unit>
+            <trans-unit id="dashboardWidget.sitePerformance.description.visitors" resname="dashboardWidget.sitePerformance.description.visitors">
+                <source>Unique visitors to this site in the selected period.</source>
+            </trans-unit>
+            <trans-unit id="dashboardWidget.sitePerformance.description.bounce-rate" resname="dashboardWidget.sitePerformance.description.bounce-rate">
+                <source>The percentage of sessions that ended after viewing only one page.</source>
+            </trans-unit>
+            <trans-unit id="dashboardWidget.sitePerformance.description.avg-duration" resname="dashboardWidget.sitePerformance.description.avg-duration">
+                <source>How long visitors view a page of this site on average.</source>
             </trans-unit>
             <trans-unit id="dashboardWidget.trafficGraph.title" resname="dashboardWidget.trafficGraph.title">
                 <source>Analytics: Traffic Graph</source>
@@ -378,7 +525,13 @@
                 <source>Analytics Manager (full access: registration, status, plan management)</source>
             </trans-unit>
             <trans-unit id="flash.accessDenied" resname="flash.accessDenied">
-                <source>Access denied. You do not have the Analytics Manager permission.</source>
+                <source>Access denied. You do not have Analytics Manager permissions.</source>
+            </trans-unit>
+            <trans-unit id="flash.legacySiteData.title" resname="flash.legacySiteData.title">
+                <source>Run the upgrade wizard</source>
+            </trans-unit>
+            <trans-unit id="flash.legacySiteData" resname="flash.legacySiteData">
+                <source>These sites store the analytics data in an old format or in settings.yaml instead of the separate file: %s. An administrator must run the upgrade wizard "Analytics: Move the site data to plugin.tx_analytics.settings".</source>
             </trans-unit>
             <trans-unit id="dashboardWidget.trafficGraph.allMetricsHidden" resname="dashboardWidget.trafficGraph.allMetricsHidden">
                 <source>Please enable at least one metric to display the chart.</source>
@@ -522,7 +675,7 @@
                 <source>Shows the geographic distribution of your website visitors.</source>
             </trans-unit>
             <trans-unit id="dashboard.analyticsOverview.title" resname="dashboard.analyticsOverview.title">
-                <source>Analytics Overview</source>
+                <source>Analytics overview</source>
             </trans-unit>
             <trans-unit id="dashboard.analyticsOverview.description" resname="dashboard.analyticsOverview.description">
                 <source>Site performance, top pages, traffic graph and traffic sources (channel, devices, browser, countries).</source>

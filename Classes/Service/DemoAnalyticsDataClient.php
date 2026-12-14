@@ -8,13 +8,15 @@ use TYPO3\CMS\Core\Site\SiteFinder;
 
 final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInterface
 {
-    public function __construct(private SiteFinder $siteFinder)
-    {
+    public function __construct(
+        private SiteFinder $siteFinder,
+        private SiteDataStorageInterface $siteDataStorage,
+    ) {
     }
 
     public function fetchPageAnalytics(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         string $pageUrl,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
@@ -29,7 +31,7 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchVisitsTimeSeries(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         string $pageUrl,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
@@ -39,7 +41,7 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchBounceRateTimeSeries(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         string $pageUrl,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
@@ -49,7 +51,7 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchAvgDurationTimeSeries(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         string $pageUrl,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
@@ -59,12 +61,13 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchTopPages(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
         \DateTimeImmutable $previousFrom,
         \DateTimeImmutable $previousTo,
         int $limit = 10,
+        array $pageUrlFilter = [],
     ): array {
         $base = $this->siteBaseForWebsiteId($websiteId);
         return array_slice([
@@ -80,7 +83,7 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
     private function siteBaseForWebsiteId(string $websiteId): string
     {
         foreach ($this->siteFinder->getAllSites() as $site) {
-            if ((string)$site->getSettings()->get('externalWebsiteId', '') === $websiteId) {
+            if ($this->siteDataStorage->getString($site, 'externalWebsiteId') === $websiteId) {
                 return rtrim((string)$site->getBase(), '/');
             }
         }
@@ -89,7 +92,7 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchAllTimeSeries(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         string $pageUrl,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
@@ -105,27 +108,30 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchSiteVisitsGraph(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
+        array $pageUrlFilter = [],
     ): array {
         return $this->graphPayload('Visits', $from, $to, $this->series($from, $to, 420, 60));
     }
 
     public function fetchSiteSessionsGraph(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
+        array $pageUrlFilter = [],
     ): array {
         return $this->graphPayload('Sessions', $from, $to, $this->series($from, $to, 310, 42));
     }
 
     public function fetchSiteVisitorsGraph(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
+        array $pageUrlFilter = [],
     ): array {
         $newVisitors = $this->series($from, $to, 160, 22);
         $returningVisitors = $this->series($from, $to, 42, 18, 5);
@@ -143,9 +149,10 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchTrafficShareInDepth(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
+        array $pageUrlFilter = [],
     ): array {
         $isPrevious = $to < new \DateTimeImmutable('today 00:00:00');
         $totals = $isPrevious
@@ -164,11 +171,12 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchDeviceSessions(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
         ?\DateTimeImmutable $previousFrom = null,
         ?\DateTimeImmutable $previousTo = null,
+        array $pageUrlFilter = [],
     ): array {
         return [
             ['deviceType' => 'desktop', 'sessionCount' => 920, 'sessionPercentOfTotal' => 54.1, 'previousSessionCount' => 760],
@@ -179,11 +187,12 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchBrowserSessions(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
         ?\DateTimeImmutable $previousFrom = null,
         ?\DateTimeImmutable $previousTo = null,
+        array $pageUrlFilter = [],
     ): array {
         return [
             ['browserName' => 'Chrome', 'sessionCount' => 780, 'sessionPercentOfTotal' => 45.9, 'previousSessionCount' => 690],
@@ -196,11 +205,12 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchCountrySessions(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
         ?\DateTimeImmutable $previousFrom = null,
         ?\DateTimeImmutable $previousTo = null,
+        array $pageUrlFilter = [],
     ): array {
         return [
             ['countryCode' => 'DE', 'sessionCount' => 620, 'sessionPercentOfTotal' => 36.5, 'previousSessionCount' => 510],
@@ -214,15 +224,24 @@ final readonly class DemoAnalyticsDataClient implements AnalyticsDataClientInter
 
     public function fetchSitePerformance(
         string $websiteId,
-        string $apiKey,
+        #[\SensitiveParameter] string $apiKey,
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
         \DateTimeImmutable $previousFrom,
         \DateTimeImmutable $previousTo,
+        array $pageUrlFilter = [],
     ): array {
+        $visits = $this->series($from, $to, 420, 60);
         return [
-            'current' => ['visitCount' => 4860, 'visitorCount' => 3120, 'bounceRate' => 37.4, 'avgDuration' => 68],
-            'previous' => ['visitCount' => 3920, 'visitorCount' => 3360, 'bounceRate' => 44.8, 'avgDuration' => 92],
+            'current' => ['visitCount' => 4860, 'visitorCount' => 3120, 'bounceRate' => 37.4, 'avgTimeOnPage' => 68],
+            'previous' => ['visitCount' => 3920, 'visitorCount' => 3360, 'bounceRate' => 44.8, 'avgTimeOnPage' => 92],
+            'series' => [
+                'dates' => $this->labels($from, $to),
+                'visits' => $visits,
+                'visitors' => array_map(static fn (int $v): int => (int)round($v * 0.64), $visits),
+                'bounceRate' => array_map(static fn (int $v): float => (float)$v, $this->series($from, $to, 38, -2, 24, 58)),
+                'avgTimeOnPage' => $this->series($from, $to, 68, 9, 35, 150),
+            ],
             'failures' => [],
         ];
     }

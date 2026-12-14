@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Service;
 
+use GuzzleHttp\Exception\BadResponseException;
+use Symfony\Component\Uid\UuidV4;
 use T3G\Analytics\Configuration\ApiConfiguration;
 use T3G\Analytics\Exception\AnalyticsApiException;
 use TYPO3\CMS\Core\Http\RequestFactory;
@@ -43,7 +45,7 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -51,12 +53,14 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
      * @return array<string, mixed>
      * @throws AnalyticsApiException
      */
-    public function fetchStatus(string $websiteId, string $instanceId, string $instanceSecret): array
+    public function fetchStatus(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): array
     {
-        $path = '/api/status/' . $websiteId;
+        $this->assertValidIds($websiteId, $instanceId);
+        $encodedId = rawurlencode($websiteId);
+        $path = '/api/status/' . $encodedId;
         try {
             $response = $this->requestFactory->request(
-                $this->apiConfiguration->getBaseUrl() . '/status/' . $websiteId,
+                $this->apiConfiguration->getBaseUrl() . '/status/' . $encodedId,
                 'GET',
                 array_merge($this->apiConfiguration->getRequestOptions(), [
                     'headers' => $this->hmacSigner->buildHeaders('GET', $path, $instanceId, $instanceSecret),
@@ -68,17 +72,19 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
     /**
      * @throws AnalyticsApiException
      */
-    public function fetchDashboardUrl(string $websiteId, string $instanceId, string $instanceSecret, bool $watcher = false): ?string
+    public function fetchDashboardUrl(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, bool $watcher = false): ?string
     {
-        $path = '/api/dashboard-url/' . $websiteId . ($watcher ? '?role=watcher' : '');
-        $url = $this->apiConfiguration->getBaseUrl() . '/dashboard-url/' . $websiteId . ($watcher ? '?role=watcher' : '');
+        $this->assertValidIds($websiteId, $instanceId);
+        $encodedId = rawurlencode($websiteId);
+        $path = '/api/dashboard-url/' . $encodedId . ($watcher ? '?role=watcher' : '');
+        $url = $this->apiConfiguration->getBaseUrl() . '/dashboard-url/' . $encodedId . ($watcher ? '?role=watcher' : '');
         try {
             $response = $this->requestFactory->request(
                 $url,
@@ -93,7 +99,7 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -104,12 +110,14 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
      * @return array{apiKeyId: string, apiKey: string}
      * @throws AnalyticsApiException
      */
-    public function createApiKey(string $websiteId, string $instanceId, string $instanceSecret): array
+    public function createApiKey(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): array
     {
-        $path = '/api/api-keys/' . $websiteId;
+        $this->assertValidIds($websiteId, $instanceId);
+        $encodedId = rawurlencode($websiteId);
+        $path = '/api/api-keys/' . $encodedId;
         try {
             $response = $this->requestFactory->request(
-                $this->apiConfiguration->getBaseUrl() . '/api-keys/' . $websiteId,
+                $this->apiConfiguration->getBaseUrl() . '/api-keys/' . $encodedId,
                 'POST',
                 array_merge($this->apiConfiguration->getRequestOptions(), [
                     'headers' => $this->hmacSigner->buildHeaders('POST', $path, $instanceId, $instanceSecret),
@@ -124,7 +132,7 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
@@ -147,19 +155,21 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
         }
     }
 
     /**
      * @throws AnalyticsApiException
      */
-    public function fetchCheckoutUrl(string $websiteId, string $instanceId, string $instanceSecret): ?string
+    public function fetchCheckoutUrl(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): ?string
     {
-        $path = '/api/checkout-url/' . $websiteId;
+        $this->assertValidIds($websiteId, $instanceId);
+        $encodedId = rawurlencode($websiteId);
+        $path = '/api/checkout-url/' . $encodedId;
         try {
             $response = $this->requestFactory->request(
-                $this->apiConfiguration->getBaseUrl() . '/checkout-url/' . $websiteId,
+                $this->apiConfiguration->getBaseUrl() . '/checkout-url/' . $encodedId,
                 'GET',
                 array_merge($this->apiConfiguration->getRequestOptions(), [
                     'headers' => $this->hmacSigner->buildHeaders('GET', $path, $instanceId, $instanceSecret),
@@ -171,7 +181,117 @@ readonly class AnalyticsApiClient implements AnalyticsApiClientInterface
         } catch (AnalyticsApiException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), null, $e);
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
+        }
+    }
+
+    /**
+     * @throws AnalyticsApiException
+     */
+    private function assertValidIds(string $websiteId, string $instanceId): void
+    {
+        if (!UuidV4::isValid($websiteId) || !UuidV4::isValid($instanceId)) {
+            throw new AnalyticsApiException('The websiteId or the instanceId is not a valid UUIDv4.', 1796738166);
+        }
+    }
+
+    /**
+     * @return list<string>
+     * @throws AnalyticsApiException
+     */
+    public function addWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $domain): array
+    {
+        $this->assertValidIds($websiteId, $instanceId);
+        $encodedId = rawurlencode($websiteId);
+        $path = '/api/website/' . $encodedId . '/whitelisted-domains';
+        // The HMAC signature covers the body, so the request sends exactly this string.
+        $body = json_encode(['domain' => $domain], JSON_THROW_ON_ERROR);
+        try {
+            $response = $this->requestFactory->request(
+                $this->apiConfiguration->getBaseUrl() . '/website/' . $encodedId . '/whitelisted-domains',
+                'POST',
+                array_merge($this->apiConfiguration->getRequestOptions(), [
+                    'headers' => array_merge(
+                        $this->hmacSigner->buildHeaders('POST', $path, $instanceId, $instanceSecret, $body),
+                        ['Content-Type' => 'application/json', 'Accept' => 'application/json']
+                    ),
+                    'body' => $body,
+                ])
+            );
+            /** @var array<string, mixed> $data */
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $domains = is_array($data['domains'] ?? null) ? $data['domains'] : [];
+            return array_values(array_map('strval', array_filter($domains, 'is_string')));
+        } catch (AnalyticsApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e);
+        }
+    }
+
+    /**
+     * @return list<string>
+     * @throws AnalyticsApiException
+     */
+    public function listWhitelistedDomains(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret): array
+    {
+        $this->assertValidIds($websiteId, $instanceId);
+        $suffix = '/website/' . rawurlencode($websiteId) . '/whitelisted-domains';
+        try {
+            $response = $this->requestFactory->request(
+                $this->apiConfiguration->getBaseUrl() . $suffix,
+                'GET',
+                array_merge($this->apiConfiguration->getRequestOptions(), [
+                    'headers' => array_merge(
+                        $this->hmacSigner->buildHeaders('GET', '/api' . $suffix, $instanceId, $instanceSecret),
+                        ['Accept' => 'application/json']
+                    ),
+                ])
+            );
+            if ($response->getStatusCode() >= 300) {
+                throw new AnalyticsApiException('The API answered with HTTP status ' . $response->getStatusCode() . '.', 1796826724, null, $response->getStatusCode());
+            }
+            /** @var array<string, mixed> $data */
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $domains = is_array($data['domains'] ?? null) ? $data['domains'] : [];
+            return array_values(array_filter($domains, 'is_string'));
+        } catch (AnalyticsApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            $statusCode = $e instanceof BadResponseException ? $e->getResponse()->getStatusCode() : null;
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e, $statusCode);
+        }
+    }
+
+    /**
+     * @throws AnalyticsApiException
+     */
+    public function removeWhitelistedDomain(string $websiteId, string $instanceId, #[\SensitiveParameter] string $instanceSecret, string $host): WhitelistRemoval
+    {
+        $this->assertValidIds($websiteId, $instanceId);
+        $suffix = '/website/' . rawurlencode($websiteId) . '/whitelisted-domains/' . rawurlencode($host);
+        try {
+            $response = $this->requestFactory->request(
+                $this->apiConfiguration->getBaseUrl() . $suffix,
+                'DELETE',
+                array_merge($this->apiConfiguration->getRequestOptions(), [
+                    'headers' => $this->hmacSigner->buildHeaders('DELETE', '/api' . $suffix, $instanceId, $instanceSecret),
+                ])
+            );
+            // The client does not follow redirects, and a redirect does not remove the domain.
+            if ($response->getStatusCode() >= 300) {
+                throw new AnalyticsApiException('The API answered with HTTP status ' . $response->getStatusCode() . '.', 1796826723, null, $response->getStatusCode());
+            }
+            return WhitelistRemoval::Removed;
+        } catch (AnalyticsApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            $statusCode = $e instanceof BadResponseException ? $e->getResponse()->getStatusCode() : null;
+            // The API answers 404 only for an unknown website. For a domain that is not on the whitelist, it answers 204.
+            if ($statusCode === 404) {
+                return WhitelistRemoval::WebsiteNotFound;
+            }
+            throw new AnalyticsApiException($this->exceptionExtractor->extractReason($e), 0, $e, $statusCode);
         }
     }
 }

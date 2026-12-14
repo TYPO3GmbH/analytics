@@ -15,6 +15,9 @@ services:
   T3G\Analytics\Service\SiteSettingsWriteVerifierInterface:
     alias: T3G\Analytics\Service\SiteSettingsWriteVerifier
 
+  T3G\Analytics\Service\SiteDataStorageInterface:
+    alias: T3G\Analytics\Service\SiteDataStorage
+
   T3G\Analytics\Service\TopPagesServiceInterface:
     alias: T3G\Analytics\Service\TopPagesService
 
@@ -65,6 +68,12 @@ services:
 
   T3G\Analytics\Service\BackendPageAccessCheckerInterface:
     alias: T3G\Analytics\Service\BackendPageAccessChecker
+
+  T3G\Analytics\Service\BackendWidgetAccessCheckerInterface:
+    alias: T3G\Analytics\Service\BackendWidgetAccessChecker
+
+  T3G\Analytics\Service\DashboardLinkBuilderInterface:
+    alias: T3G\Analytics\Service\DashboardLinkBuilder
 
   T3G\Analytics\Service\HmacSignerInterface:
     alias: T3G\Analytics\Service\HmacSigner
@@ -146,7 +155,7 @@ services:
     arguments:
       $cache: '@cache.tx_analytics_traffic_sources'
 
-  T3G\Analytics\Service\PagePerformanceBarBuilder:
+  T3G\Analytics\Service\PagePerformanceDataProvider:
     arguments:
       $pageAnalyticsCache: '@cache.tx_analytics_pages'
 
@@ -154,6 +163,14 @@ services:
     tags:
       - name: event.listener
         identifier: 'analytics/page-performance-bar'
+
+  T3G\Analytics\EventListener\TrackingCodeListener:
+    tags:
+      - name: event.listener
+        identifier: 'analytics/tracking-code'
+
+  T3G\Analytics\Cache\TrackingCodePageCacheInterface:
+    alias: T3G\Analytics\Cache\TrackingCodePageCache
 
   dashboard.widget.analyticsSitePerformance:
     class: T3G\Analytics\Dashboard\Widget\SitePerformanceWidget
@@ -164,7 +181,7 @@ services:
         title: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:dashboardWidget.sitePerformance.title'
         description: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:dashboardWidget.sitePerformance.description'
         iconIdentifier: 'analytics-site-performance-widget-icon'
-        height: 'medium'
+        height: 'large'
         width: 'medium'
 
   dashboard.widget.analyticsTopPages:

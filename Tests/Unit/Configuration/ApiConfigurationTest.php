@@ -68,15 +68,15 @@ final class ApiConfigurationTest extends UnitTestCase
     }
 
     #[Test]
-    public function getRequestOptionsReturnsTrueByDefault(): void
+    public function getRequestOptionsVerifiesSslByDefault(): void
     {
-        self::assertSame(['verify' => true], $this->buildSubject()->getRequestOptions());
+        self::assertTrue($this->buildSubject()->getRequestOptions()['verify']);
     }
 
     #[Test]
-    public function getRequestOptionsReturnsFalseWhenVerifySslDisabled(): void
+    public function getRequestOptionsDisablesSslVerificationWhenConfigured(): void
     {
-        self::assertSame(['verify' => false], $this->buildSubject(verifySsl: '0')->getRequestOptions());
+        self::assertFalse($this->buildSubject(verifySsl: '0')->getRequestOptions()['verify']);
     }
 
     #[Test]

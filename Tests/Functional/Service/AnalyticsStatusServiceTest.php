@@ -9,21 +9,32 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\NullLogger;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
+use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\AnalyticsApiClient;
 use T3G\Analytics\Service\AnalyticsStatusService;
 use T3G\Analytics\Service\ApiExceptionExtractor;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
+use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
+use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
+use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Http\Client\GuzzleClientFactory;
 use TYPO3\CMS\Core\Http\RequestFactory;
-use TYPO3\CMS\Core\Settings\Settings;
+use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\Entity\SiteSettings;
+use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Site\SiteSettingsFactory;
 use TYPO3\CMS\Core\Site\SiteSettingsService;
 
@@ -71,10 +82,13 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
             $this->cache,
             $apiClient,
             $this->cipherService,
-            new \Psr\Log\NullLogger(),
-            $this->createMock(SiteSettingsService::class),
-            $this->createMock(SiteSettingsFactory::class),
+            new NullLogger(),
+            new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->get(SiteFinder::class),
+            $this->get(InstanceRegistrationServiceInterface::class),
+            $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
     }
 
@@ -87,7 +101,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
     #[Test]
     public function getStatusFetchesFromApiOnCacheMissAndStoresResult(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active","packageName":"Pro"}'));
 
         $status = $this->subject->getStatus($site);
@@ -101,7 +115,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
     #[Test]
     public function getStatusReturnsCachedValueWithoutApiCall(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active"}'));
 
         $first = $this->subject->getStatus($site);
@@ -114,7 +128,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
     #[Test]
     public function getStatusWithForceRefreshBypassesCache(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active"}'));
         $this->mockHandler->append(new Response(200, [], '{"status":"active"}'));
 
@@ -127,7 +141,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
     #[Test]
     public function clearCacheRemovesCachedValue(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new Response(200, [], '{"status":"active"}'));
         $this->mockHandler->append(new Response(200, [], '{"status":"active"}'));
 
@@ -150,7 +164,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
     #[Test]
     public function getDashboardUrlReturnsUrlFromApiResponse(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $expectedUrl = 'https://app-3as.visitor-analytics.io?intpc_token=jwt&externalWebsiteId=w-123';
         $this->mockHandler->append(new Response(200, [], json_encode(['dashboardUrl' => $expectedUrl])));
 
@@ -158,15 +172,15 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
 
         self::assertSame($expectedUrl, $result);
         self::assertCount(1, $this->httpHistory);
-        self::assertStringContainsString('/dashboard-url/w-123', (string)$this->httpHistory[0]['request']->getUri());
+        self::assertStringContainsString('/dashboard-url/' . AnalyticsIds::WEBSITE_ID, (string)$this->httpHistory[0]['request']->getUri());
         self::assertSame('GET', $this->httpHistory[0]['request']->getMethod());
-        self::assertStringStartsWith('HMAC i-456:', $this->httpHistory[0]['request']->getHeaderLine('Authorization'));
+        self::assertStringStartsWith('HMAC ' . AnalyticsIds::INSTANCE_ID . ':', $this->httpHistory[0]['request']->getHeaderLine('Authorization'));
     }
 
     #[Test]
     public function getDashboardUrlReturnsNullOnApiFailure(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new \RuntimeException('network error'));
 
         self::assertNull($this->subject->getDashboardUrl($site));
@@ -175,7 +189,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
     #[Test]
     public function getManagePlanUrlReturnsUrlFromApiResponse(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $expectedUrl = 'https://checkout.visitor-analytics.io/plan?token=abc123';
         $this->mockHandler->append(new Response(200, [], json_encode(['checkoutUrl' => $expectedUrl])));
 
@@ -183,15 +197,15 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
 
         self::assertSame($expectedUrl, $result);
         self::assertCount(1, $this->httpHistory);
-        self::assertStringContainsString('/checkout-url/w-123', (string)$this->httpHistory[0]['request']->getUri());
+        self::assertStringContainsString('/checkout-url/' . AnalyticsIds::WEBSITE_ID, (string)$this->httpHistory[0]['request']->getUri());
         self::assertSame('GET', $this->httpHistory[0]['request']->getMethod());
-        self::assertStringStartsWith('HMAC i-456:', $this->httpHistory[0]['request']->getHeaderLine('Authorization'));
+        self::assertStringStartsWith('HMAC ' . AnalyticsIds::INSTANCE_ID . ':', $this->httpHistory[0]['request']->getHeaderLine('Authorization'));
     }
 
     #[Test]
     public function getManagePlanUrlReturnsNullOnApiFailure(): void
     {
-        $site = $this->buildRegisteredSite('main', 'w-123', 'i-456');
+        $site = $this->buildRegisteredSite('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID);
         $this->mockHandler->append(new \RuntimeException('network error'));
 
         self::assertNull($this->subject->getManagePlanUrl($site));
@@ -213,15 +227,11 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
         $instanceSecret = 'plain-secret-for-test';
         $encryptedSecret = $this->cipherService->encrypt($instanceSecret);
 
-        $siteSettings = new SiteSettings(
-            new Settings([]),
-            [
+        $siteSettings = new SiteSettings(SiteDataSettings::settings([
                 'websiteId' => $websiteId,
                 'instanceId' => $instanceId,
                 'instanceSecret' => $encryptedSecret,
-            ],
-            []
-        );
+            ]), [], []);
 
         $site = $this->createMock(Site::class);
         $site->method('getIdentifier')->willReturn($identifier);
@@ -231,7 +241,7 @@ final class AnalyticsStatusServiceTest extends FunctionalTestCase
 
     private function buildUnregisteredSite(string $identifier): Site
     {
-        $siteSettings = new SiteSettings(new Settings([]), [], []);
+        $siteSettings = new SiteSettings(SiteDataSettings::settings([]), [], []);
 
         $site = $this->createMock(Site::class);
         $site->method('getIdentifier')->willReturn($identifier);

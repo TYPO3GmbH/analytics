@@ -10,17 +10,26 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\NullLogger;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
+use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\AnalyticsApiClient;
 use T3G\Analytics\Service\ApiExceptionExtractor;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
 use T3G\Analytics\Service\InstanceRegistrationService;
+use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
 use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
+use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Http\Client\GuzzleClientFactory;
 use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\CMS\Core\Http\Uri;
+use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Settings\Settings;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\Entity\SiteSettings;
@@ -74,10 +83,11 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
         $this->subject = new InstanceRegistrationService(
             $apiClient,
             $this->cipherService,
-            $this->siteSettingsService,
-            $this->siteSettingsFactory,
+            new SiteDataStorage(new SiteDataConfiguration(new ExtensionConfiguration()), $this->siteSettingsService, $this->siteSettingsFactory, $this->get(LockFactory::class), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
-            new \Psr\Log\NullLogger(),
+            new NullLogger(),
+            $this->get(SiteProvisioningLock::class),
+            $this->get(TrackingCodePageCacheInterface::class),
         );
     }
 
@@ -90,7 +100,7 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
     #[Test]
     public function registerWritesEncryptedCredentialsToSiteSettings(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456","instanceSecret":"plain-secret"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 'plain-secret'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
 
         $writtenSettings = [];
@@ -103,18 +113,19 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
 
         $this->subject->register($this->buildSite(), 'user@example.com');
 
-        self::assertSame('w-123', $writtenSettings['websiteId']);
-        self::assertSame('i-456', $writtenSettings['instanceId']);
+        $values = $writtenSettings['plugin']['tx_analytics']['settings'];
+        self::assertSame(AnalyticsIds::WEBSITE_ID, $values['websiteId']);
+        self::assertSame(AnalyticsIds::INSTANCE_ID, $values['instanceId']);
         // Secret must be stored encrypted, not as plain text
-        self::assertNotSame('plain-secret', $writtenSettings['instanceSecret']);
+        self::assertNotSame('plain-secret', $values['instanceSecret']);
         // But must be decryptable back to the original value
-        self::assertSame('plain-secret', $this->cipherService->decrypt($writtenSettings['instanceSecret']));
+        self::assertSame('plain-secret', $this->cipherService->decrypt($values['instanceSecret']));
     }
 
     #[Test]
     public function registerMergesWithExistingSettings(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456","instanceSecret":"secret"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 'secret'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory
             ->method('loadLocalSettings')
             ->willReturn(['existingKey' => 'existingValue']);
@@ -129,7 +140,7 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
         $this->subject->register($this->buildSite(), 'user@example.com');
 
         self::assertSame('existingValue', $writtenSettings['existingKey']);
-        self::assertSame('w-123', $writtenSettings['websiteId']);
+        self::assertSame(AnalyticsIds::WEBSITE_ID, $writtenSettings['plugin']['tx_analytics']['settings']['websiteId']);
     }
 
     #[Test]
@@ -146,7 +157,7 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
     #[Test]
     public function registerThrowsWhenApiResponseIsMissingWebsiteId(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"instanceId":"i-456","instanceSecret":"secret"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 'secret'], JSON_THROW_ON_ERROR)));
 
         $this->siteSettingsService->expects(self::never())->method('writeSettings');
 
@@ -157,7 +168,7 @@ final class InstanceRegistrationServiceTest extends FunctionalTestCase
     #[Test]
     public function registerCallsApiWithCorrectPayload(): void
     {
-        $this->mockHandler->append(new Response(200, [], '{"websiteId":"w-123","instanceId":"i-456","instanceSecret":"secret"}'));
+        $this->mockHandler->append(new Response(200, [], json_encode(['websiteId' => AnalyticsIds::WEBSITE_ID, 'instanceId' => AnalyticsIds::INSTANCE_ID, 'instanceSecret' => 'secret'], JSON_THROW_ON_ERROR)));
         $this->siteSettingsFactory->method('loadLocalSettings')->willReturn([]);
         $this->siteSettingsService->method('writeSettings');
 

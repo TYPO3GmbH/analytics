@@ -9,9 +9,10 @@ use Psr\Http\Message\ServerRequestInterface;
 use T3G\Analytics\Dashboard\DashboardPeriods;
 use T3G\Analytics\Dashboard\Widget\TrafficSourcesItemsTrait;
 use T3G\Analytics\Service\AnalyticsSiteProviderInterface;
+use T3G\Analytics\Service\BackendWidgetAccessCheckerInterface;
+use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Service\MetricFormatterInterface;
 use T3G\Analytics\Service\TrafficSourcesServiceInterface;
-use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Localization\LanguageService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -21,17 +22,26 @@ use TYPO3\CMS\Core\View\ViewFactoryInterface;
 final readonly class TrafficSourcesAjaxController
 {
     use TrafficSourcesItemsTrait;
+
+    // Only the TYPO3 13 widget loads this route. The TYPO3 14 section variants render on the server.
+    private const WIDGET_IDENTIFIER = 'analyticsTrafficSources';
+
     public function __construct(
         private TrafficSourcesServiceInterface $trafficSourcesService,
         private AnalyticsSiteProviderInterface $siteProvider,
         private MetricFormatterInterface $formatter,
-        private UriBuilder $uriBuilder,
+        private DashboardLinkBuilderInterface $dashboardLinkBuilder,
         private ViewFactoryInterface $viewFactory,
+        private BackendWidgetAccessCheckerInterface $widgetAccessChecker,
     ) {
     }
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
+        if (!$this->widgetAccessChecker->userCanAccessWidget(self::WIDGET_IDENTIFIER)) {
+            return new JsonResponse(['error' => 'Access denied'], 403);
+        }
+
         $params = $request->getQueryParams();
         $siteIdentifier = (string)($params['site'] ?? '');
         $requestedDays = (int)($params['days'] ?? 30);
@@ -92,13 +102,7 @@ final readonly class TrafficSourcesAjaxController
         ]);
         $html = $view->render('Dashboard/Widget/TrafficSourcesSections');
 
-        $showAllUrl = $siteIdentifier !== ''
-            ? (string)$this->uriBuilder->buildUriFromRoute('site_analytics.dashboard', [
-                'siteIdentifier' => $siteIdentifier,
-                'days' => $days,
-                'dashboardPath' => 'traffic/share',
-            ])
-            : '';
+        $showAllUrl = $this->dashboardLinkBuilder->build($siteIdentifier, ['days' => $days, 'dashboardPath' => 'traffic/share']);
 
         return new JsonResponse(['status' => 'ok', 'html' => $html, 'showAllUrl' => $showAllUrl]);
     }

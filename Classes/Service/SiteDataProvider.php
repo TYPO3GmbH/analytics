@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace T3G\Analytics\Service;
 
 use Doctrine\DBAL\Exception;
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\NotFoundExceptionInterface;
-use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Backend\Routing\Exception\RouteNotFoundException;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
 readonly class SiteDataProvider implements SiteDataProviderInterface
@@ -22,31 +20,29 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
         private BackendPageAccessCheckerInterface $pageAccessChecker,
         private ConnectionPool $connectionPool,
         private UriBuilder $uriBuilder,
-        private LoggerInterface $logger,
+        private SiteDataStorageInterface $siteDataStorage,
+        private TrackingCodeScript $trackingCodeScript,
     ) {
     }
 
     /**
-     * @return list<array{identifier: string, title: string, pageName: string, domain: string, websiteId: string|null, registered: bool, status: array<string, mixed>|null, panelClass: string, dashboardUri: string, managePlanUri: string}>
+     * @return list<array{identifier: string, title: string, pageName: string, domain: string, websiteId: string|null, registered: bool, attachedTo: string, attachable: bool, hostsChanged: bool, status: array<string, mixed>|null, panelClass: string, trackingCodeUnusable: bool, dashboardUri: string, managePlanUri: string}>
      * @throws RouteNotFoundException
      * @throws Exception
      */
     public function fetchSites(): array
     {
         $sites = [];
+        $hostCounts = $this->countHosts();
 
         foreach ($this->siteFinder->getAllSites() as $site) {
             if (!$this->pageAccessChecker->userCanAccessPage($site->getRootPageId())) {
                 continue;
             }
 
-            try {
-                $websiteId = $site->getSettings()->get('websiteId', '') ?: null;
-            } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-                $this->logger->warning('Failed to read site settings.', ['siteIdentifier' => $site->getIdentifier(), 'exception' => $e]);
-                $websiteId = null;
-            }
+            $websiteId = $this->siteDataStorage->getString($site, 'websiteId') ?: null;
             $registered = $websiteId !== null;
+            $attachedTo = $this->siteDataStorage->getString($site, 'attachedTo');
 
             $status = $registered ? $this->analyticsStatusService->getStatus($site) : null;
 
@@ -57,8 +53,12 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
                 'domain' => rtrim($site->getBase()->__toString(), '/'),
                 'websiteId' => $websiteId,
                 'registered' => $registered,
+                'attachedTo' => $attachedTo,
+                'attachable' => self::hasOwnHost($site, $hostCounts),
+                'hostsChanged' => $registered && $this->hostsChanged($site, $attachedTo !== ''),
                 'status' => $status,
                 'panelClass' => $this->resolvePanelClass($status),
+                'trackingCodeUnusable' => $this->isTrackingCodeUnusable($site),
                 'dashboardUri' => $registered ? (string)$this->uriBuilder->buildUriFromRoute(
                     'site_analytics.dashboard',
                     ['siteIdentifier' => $site->getIdentifier()]
@@ -86,13 +86,9 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
                 continue;
             }
 
-            try {
-                $websiteId = $site->getSettings()->get('websiteId', '') ?: null;
-            } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-                $this->logger->warning('Failed to read site settings.', ['siteIdentifier' => $site->getIdentifier(), 'exception' => $e]);
-                $websiteId = null;
-            }
-            if ($websiteId === null) {
+            $websiteId = $this->siteDataStorage->getString($site, 'websiteId') ?: null;
+            // A site attached to an active site has no own analytics, so the list offers only the active site.
+            if ($websiteId === null || $this->siteDataStorage->getString($site, 'attachedTo') !== '') {
                 continue;
             }
 
@@ -106,6 +102,58 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
         }
 
         return $sites;
+    }
+
+    public function isAttachable(Site $site): bool
+    {
+        return self::hasOwnHost($site, $this->countHosts());
+    }
+
+    /**
+     * @param array<string, int> $hostCounts
+     */
+    private static function hasOwnHost(Site $site, array $hostCounts): bool
+    {
+        if ($site->getBase()->getHost() === '' || !in_array($site->getBase()->getPath(), ['', '/'], true)) {
+            return false;
+        }
+        foreach (SiteAttachment::hosts($site) as $host) {
+            if (($hostCounts[$host] ?? 0) !== 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Counts the sites per host. The hosts of a site include the hosts of its languages. The count
+     * includes all sites, also the sites that the user cannot access.
+     *
+     * @return array<string, int>
+     */
+    private function countHosts(): array
+    {
+        $counts = [];
+        foreach ($this->siteFinder->getAllSites() as $site) {
+            foreach (SiteAttachment::hosts($site) as $host) {
+                $counts[$host] = ($counts[$host] ?? 0) + 1;
+            }
+        }
+        return $counts;
+    }
+
+    /**
+     * Compares the hosts of the site with the hosts at the last change of the whitelisted domains.
+     * The status refresh brings the whitelist in line.
+     */
+    private function hostsChanged(Site $site, bool $attached): bool
+    {
+        $synced = array_map('strval', (array)($this->siteDataStorage->get($site, 'syncedHosts') ?? []));
+        $primaryHost = SiteAttachment::primaryHost($site, $this->siteDataStorage->getString($site, 'primaryHost'), $attached);
+        $hosts = SiteAttachment::whitelistHosts($site, $primaryHost);
+        sort($synced);
+        sort($hosts);
+        return $synced !== $hosts;
     }
 
     /**
@@ -137,6 +185,14 @@ readonly class SiteDataProvider implements SiteDataProviderInterface
         }
 
         return $pageName . ' (' . $siteIdentifier . ')';
+    }
+
+    private function isTrackingCodeUnusable(Site $site): bool
+    {
+        $trackingCode = $this->siteDataStorage->getString($site, 'trackingCode');
+        return $trackingCode !== ''
+            && $this->siteDataStorage->getString($site, 'status') === 'active'
+            && $this->trackingCodeScript->extract($trackingCode) === null;
     }
 
     /** @param array<string, mixed>|null $status */

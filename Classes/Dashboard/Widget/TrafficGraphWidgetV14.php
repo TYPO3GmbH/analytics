@@ -6,9 +6,9 @@ namespace T3G\Analytics\Dashboard\Widget;
 
 use T3G\Analytics\Dashboard\DashboardPeriods;
 use T3G\Analytics\Service\AnalyticsSiteProviderInterface;
+use T3G\Analytics\Service\DashboardLinkBuilderInterface;
 use T3G\Analytics\Service\TrafficChartDataBuilder;
 use T3G\Analytics\Service\TrafficGraphServiceInterface;
-use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Core\Page\JavaScriptModuleInstruction;
 use TYPO3\CMS\Core\Settings\SettingDefinition;
 use TYPO3\CMS\Core\View\ViewFactoryInterface;
@@ -37,7 +37,7 @@ final readonly class TrafficGraphWidgetV14 implements WidgetRendererInterface, A
         private WidgetConfigurationInterface $configuration,
         private TrafficGraphServiceInterface $trafficGraphService,
         private AnalyticsSiteProviderInterface $siteProvider,
-        private UriBuilder $uriBuilder,
+        private DashboardLinkBuilderInterface $dashboardLinkBuilder,
         private TrafficChartDataBuilder $chartDataBuilder,
         private ViewFactoryInterface $viewFactory,
     ) {

@@ -11,26 +11,36 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
-use TYPO3\CMS\Core\Database\Query\Expression\ExpressionBuilder;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Configuration\ApiConfiguration;
+use T3G\Analytics\Configuration\SiteDataConfiguration;
 use T3G\Analytics\Service\AnalyticsApiClient;
 use T3G\Analytics\Service\AnalyticsStatusService;
 use T3G\Analytics\Service\ApiExceptionExtractor;
+use T3G\Analytics\Service\BackendPageAccessCheckerInterface;
 use T3G\Analytics\Service\CipherService;
 use T3G\Analytics\Service\HmacSigner;
-use T3G\Analytics\Service\BackendPageAccessCheckerInterface;
-use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Service\InstanceRegistrationServiceInterface;
 use T3G\Analytics\Service\SiteDataProvider;
+use T3G\Analytics\Service\SiteDataStorage;
+use T3G\Analytics\Service\SiteProvisioningLock;
+use T3G\Analytics\Service\SiteSettingsWriteVerifierInterface;
+use T3G\Analytics\Service\TrackingCodeScript;
+use T3G\Analytics\Tests\Fixtures\AnalyticsIds;
+use T3G\Analytics\Tests\Fixtures\SiteDataSettings;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Core\Cache\Backend\TransientMemoryBackend;
+use TYPO3\CMS\Core\Cache\Frontend\NullFrontend;
 use TYPO3\CMS\Core\Cache\Frontend\VariableFrontend;
-use TYPO3\CMS\Core\Information\Typo3Version;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Database\Query\Expression\ExpressionBuilder;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 use TYPO3\CMS\Core\Http\Client\GuzzleClientFactory;
 use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\CMS\Core\Http\Uri;
-use TYPO3\CMS\Core\Settings\Settings;
+use TYPO3\CMS\Core\Information\Typo3Version;
+use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\Entity\SiteSettings;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -102,9 +112,12 @@ final class SiteDataProviderTest extends UnitTestCase
             $apiClient,
             $cipherService,
             new NullLogger(),
-            $this->createMock(SiteSettingsService::class),
-            $this->createMock(SiteSettingsFactory::class),
+            new SiteDataStorage(new SiteDataConfiguration($this->createConfiguredStub(ExtensionConfiguration::class, ['get' => ''])), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
             $this->createMock(SiteSettingsWriteVerifierInterface::class),
+            $this->createMock(SiteFinder::class),
+            $this->createMock(InstanceRegistrationServiceInterface::class),
+            new SiteProvisioningLock(new LockFactory()),
+            $this->createStub(TrackingCodePageCacheInterface::class),
         );
 
         $this->pageAccessChecker = $this->createMock(BackendPageAccessCheckerInterface::class);
@@ -117,7 +130,8 @@ final class SiteDataProviderTest extends UnitTestCase
             $this->pageAccessChecker,
             $connectionPool,
             $this->uriBuilder,
-            new NullLogger(),
+            new SiteDataStorage(new SiteDataConfiguration($this->createConfiguredStub(ExtensionConfiguration::class, ['get' => ''])), $this->createMock(SiteSettingsService::class), $this->createMock(SiteSettingsFactory::class), new LockFactory(), new NullLogger(), new NullFrontend('runtime')),
+            new TrackingCodeScript(),
         );
     }
 
@@ -180,8 +194,8 @@ final class SiteDataProviderTest extends UnitTestCase
     {
         $this->siteFinder->method('getAllSites')->willReturn([
             $this->buildSiteMock('main', 'https://example.com', [
-                'websiteId' => 'w-123',
-                'instanceId' => 'i-456',
+                'websiteId' => AnalyticsIds::WEBSITE_ID,
+                'instanceId' => AnalyticsIds::INSTANCE_ID,
                 'instanceSecret' => $this->encryptedTestSecret,
             ]),
         ]);
@@ -193,7 +207,7 @@ final class SiteDataProviderTest extends UnitTestCase
 
         self::assertCount(1, $result);
         self::assertTrue($result[0]['registered']);
-        self::assertSame('w-123', $result[0]['websiteId']);
+        self::assertSame(AnalyticsIds::WEBSITE_ID, $result[0]['websiteId']);
         self::assertIsArray($result[0]['status']);
         self::assertNotEmpty($result[0]['dashboardUri']);
         self::assertNotEmpty($result[0]['managePlanUri']);
@@ -253,7 +267,7 @@ final class SiteDataProviderTest extends UnitTestCase
     public function registeredSiteOptionsFiltersOutUnregisteredSites(): void
     {
         $this->siteFinder->method('getAllSites')->willReturn([
-            $this->buildSiteMock('registered', 'https://example.com', ['websiteId' => 'w-123']),
+            $this->buildSiteMock('registered', 'https://example.com', ['websiteId' => AnalyticsIds::WEBSITE_ID]),
             $this->buildSiteMock('unregistered', 'https://other.com', []),
         ]);
         $this->queryResult->method('fetchAssociative')->willReturn(false);
@@ -268,7 +282,7 @@ final class SiteDataProviderTest extends UnitTestCase
     public function registeredSiteOptionsBuildsLabelFromPageTitle(): void
     {
         $this->siteFinder->method('getAllSites')->willReturn([
-            $this->buildSiteMock('main', 'https://example.com', ['websiteId' => 'w-123']),
+            $this->buildSiteMock('main', 'https://example.com', ['websiteId' => AnalyticsIds::WEBSITE_ID]),
         ]);
         $this->queryResult->method('fetchAssociative')->willReturn(['title' => 'Home']);
 
@@ -282,7 +296,7 @@ final class SiteDataProviderTest extends UnitTestCase
     public function registeredSiteOptionsUsesIdentifierAsLabelWhenPageTitleIsEmpty(): void
     {
         $this->siteFinder->method('getAllSites')->willReturn([
-            $this->buildSiteMock('main', 'https://example.com', ['websiteId' => 'w-123']),
+            $this->buildSiteMock('main', 'https://example.com', ['websiteId' => AnalyticsIds::WEBSITE_ID]),
         ]);
         $this->queryResult->method('fetchAssociative')->willReturn(false);
 
@@ -297,7 +311,7 @@ final class SiteDataProviderTest extends UnitTestCase
         $this->userCanAccessPage = false;
 
         $this->siteFinder->method('getAllSites')->willReturn([
-            $this->buildSiteMock('main', 'https://example.com', ['websiteId' => 'w-123']),
+            $this->buildSiteMock('main', 'https://example.com', ['websiteId' => AnalyticsIds::WEBSITE_ID]),
         ]);
 
         self::assertSame([], $this->subject->registeredSiteOptions());
@@ -378,7 +392,7 @@ final class SiteDataProviderTest extends UnitTestCase
         $site->method('getBase')->willReturn(new Uri($baseUrl));
         $site->method('getConfiguration')->willReturn(['websiteTitle' => $websiteTitle]);
         $site->method('getRootPageId')->willReturn(1);
-        $site->method('getSettings')->willReturn(new SiteSettings(new Settings($settings), [], []));
+        $site->method('getSettings')->willReturn(new SiteSettings(SiteDataSettings::settings($settings), [], []));
         return $site;
     }
 }

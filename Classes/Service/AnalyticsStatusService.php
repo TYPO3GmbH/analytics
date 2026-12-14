@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Service;
 
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Uid\Uuid;
+use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Exception\AnalyticsApiException;
+use T3G\Analytics\Exception\SiteProvisioningLockedException;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\Exception\SiteConfigurationWriteException;
+use TYPO3\CMS\Core\Locking\Exception as LockingException;
 use TYPO3\CMS\Core\Site\Entity\Site;
-use TYPO3\CMS\Core\Site\SiteSettingsFactory;
-use TYPO3\CMS\Core\Site\SiteSettingsService;
+use TYPO3\CMS\Core\Site\SiteFinder;
 
 readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
 {
@@ -24,9 +25,12 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         private AnalyticsApiClientInterface $apiClient,
         private CipherServiceInterface $cipherService,
         private LoggerInterface $logger,
-        private SiteSettingsService $siteSettingsService,
-        private SiteSettingsFactory $siteSettingsFactory,
+        private SiteDataStorageInterface $siteDataStorage,
         private SiteSettingsWriteVerifierInterface $writeGuard,
+        private SiteFinder $siteFinder,
+        private InstanceRegistrationServiceInterface $instanceRegistrationService,
+        private SiteProvisioningLock $provisioningLock,
+        private TrackingCodePageCacheInterface $trackingCodePageCache,
     ) {
     }
 
@@ -64,36 +68,146 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
     }
 
     /**
-     * Persists trackingCode and status from a status API response to the site settings.
+     * Persists trackingCode and status from a status API response to the site data.
      * Must be called explicitly after a successful status fetch — not on every read.
+     *
+     * The attached sites of an active site get the same values, because they track with its tracking code.
+     * An attached site with a different website than the active site keeps its values. See attachAgainWithOtherWebsite().
      *
      * @param array<string, mixed> $data
      */
     public function syncSiteSettingsFromStatus(Site $site, array $data): void
     {
+        $this->writeSettingsFromStatus($site, $data);
+        $websiteId = $this->siteDataStorage->getString($site, 'websiteId');
+        foreach ($this->findAttachedSites($site) as $attachedSite) {
+            if ($this->siteDataStorage->getString($attachedSite, 'websiteId') !== $websiteId) {
+                $this->logger->warning(
+                    'syncSiteSettingsFromStatus: the attached site has a different website than the active site. The status refresh of the active site attaches the site again.',
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $site->getIdentifier()]
+                );
+                continue;
+            }
+            $this->writeSettingsToAttachedSite($attachedSite, $site, $websiteId, $data);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function writeSettingsToAttachedSite(Site $attachedSite, Site $activeSite, string $websiteId, array $data): void
+    {
+        $context = ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier()];
+        try {
+            $this->provisioningLock->run($attachedSite->getIdentifier(), function () use ($attachedSite, $activeSite, $websiteId, $data): void {
+                // Read the disk: another request can have detached the site after this request loaded the site.
+                $settings = $this->siteDataStorage->loadPersisted($attachedSite);
+                if (($settings['attachedTo'] ?? '') === $activeSite->getIdentifier() && ($settings['websiteId'] ?? '') === $websiteId) {
+                    $this->writeSettingsFromStatus($attachedSite, $data);
+                }
+            });
+        } catch (SiteProvisioningLockedException) {
+            $this->logger->info('syncSiteSettingsFromStatus: skipped an attached site, another request changes it. The next status refresh of the active site tries again.', $context);
+        } catch (LockingException $e) {
+            $this->logger->error('syncSiteSettingsFromStatus: the lock is not available. Check the locking configuration and the file system permissions of var/lock.', [...$context, 'exception' => $e]);
+        }
+    }
+
+    /**
+     * Moves each attached site with a different website than the active site to the website of the active site.
+     * Only the status refresh calls this method, because it changes the whitelisted domains.
+     *
+     * @return list<string> the identifiers of the sites that the method could not attach again
+     */
+    public function attachAgainWithOtherWebsite(Site $activeSite): array
+    {
+        $websiteId = $this->siteDataStorage->getString($activeSite, 'websiteId');
+        $failed = [];
+        foreach ($this->findAttachedSites($activeSite) as $attachedSite) {
+            if ($this->siteDataStorage->getString($attachedSite, 'websiteId') === $websiteId) {
+                continue;
+            }
+            try {
+                $this->instanceRegistrationService->attachAgain($attachedSite, $activeSite);
+            } catch (AnalyticsApiException|SiteProvisioningLockedException $e) {
+                $this->logger->error(
+                    'attachAgainWithOtherWebsite: the attached site has a different website than the active site. The move to the website of the active site failed.',
+                    ['siteIdentifier' => $attachedSite->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->getMessage()]
+                );
+                $failed[] = $attachedSite->getIdentifier();
+            }
+        }
+        return $failed;
+    }
+
+    /**
+     * Synchronizes the whitelisted hosts of the active site and of its attached sites with the same website.
+     * Only the status refresh and the command call this method, because it changes the whitelisted domains.
+     *
+     * @return list<string> the identifiers of the sites whose whitelisted hosts the method could not synchronize
+     */
+    public function syncWhitelistedHosts(Site $activeSite, bool $removeObsoleteHosts = true): array
+    {
+        // Read the disk: the registration does not change the loaded site. Values of version 1.1 and earlier are only in the loaded site.
+        $websiteId = (string)($this->siteDataStorage->loadPersisted($activeSite)['websiteId'] ?? '') ?: $this->siteDataStorage->getString($activeSite, 'websiteId');
+        if ($websiteId === '') {
+            return [];
+        }
+        $sites = [$activeSite, ...array_filter(
+            $this->findAttachedSites($activeSite),
+            // Read the disk: the move of an attached site to the website of the active site does not change the loaded site.
+            fn (Site $site): bool => ($this->siteDataStorage->loadPersisted($site)['websiteId'] ?? '') === $websiteId
+        )];
+        $hostsPerSite = [];
+        foreach ($sites as $site) {
+            $hostsPerSite[$site->getIdentifier()] = SiteAttachment::whitelistHosts(
+                $site,
+                SiteAttachment::primaryHost($site, $this->siteDataStorage->getString($site, 'primaryHost'), $site !== $activeSite)
+            );
+        }
+        $failed = [];
+        foreach ($sites as $site) {
+            $hostsOfOtherSites = array_merge([], ...array_values(array_diff_key($hostsPerSite, [$site->getIdentifier() => true])));
+            try {
+                $this->instanceRegistrationService->syncWhitelistedHosts($site, array_values(array_unique($hostsOfOtherSites)), $removeObsoleteHosts);
+            } catch (SiteProvisioningLockedException) {
+                $this->logger->info('syncWhitelistedHosts: skipped a site, another request changes it. The next status refresh tries again.', ['siteIdentifier' => $site->getIdentifier()]);
+            } catch (AnalyticsApiException $e) {
+                $this->logger->error(
+                    'syncWhitelistedHosts: the whitelisted hosts of the site could not be synchronized.',
+                    ['siteIdentifier' => $site->getIdentifier(), 'activeSiteIdentifier' => $activeSite->getIdentifier(), 'reason' => $e->getMessage()]
+                );
+                $failed[] = $site->getIdentifier();
+            }
+        }
+        return $failed;
+    }
+
+    /**
+     * @return list<Site>
+     */
+    private function findAttachedSites(Site $activeSite): array
+    {
+        if ($this->siteDataStorage->getString($activeSite, 'attachedTo') !== '') {
+            return [];
+        }
+        return array_values(array_filter(
+            $this->siteFinder->getAllSites(),
+            fn (Site $site): bool => $this->siteDataStorage->getString($site, 'attachedTo') === $activeSite->getIdentifier()
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function writeSettingsFromStatus(Site $site, array $data): void
+    {
         $trackingCode = (string)($data['maxPrivacyModeTrackingCode'] ?? '');
         $newStatus = (string)($data['status'] ?? '');
         $newExternalWebsiteId = (string)($data['externalWebsiteId'] ?? '');
-        $siteIdentifier = $site->getIdentifier();
-        $settings = $site->getSettings();
-
-        try {
-            $existingTrackingCode = $settings->get('trackingCode', '');
-        } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-            $this->logger->warning('syncSiteSettingsFromStatus: failed to read trackingCode.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
-            $existingTrackingCode = '';
-        }
-        try {
-            $existingStatus = $settings->get('status', '');
-        } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-            $this->logger->warning('syncSiteSettingsFromStatus: failed to read status.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
-            $existingStatus = '';
-        }
-        try {
-            $existingExternalWebsiteId = (string)($settings->get('externalWebsiteId', '') ?: '');
-        } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-            $existingExternalWebsiteId = '';
-        }
+        $existingTrackingCode = $this->siteDataStorage->getString($site, 'trackingCode');
+        $existingStatus = $this->siteDataStorage->getString($site, 'status');
+        $existingExternalWebsiteId = $this->siteDataStorage->getString($site, 'externalWebsiteId');
 
         $update = [];
         if ($trackingCode !== '' && $trackingCode !== $existingTrackingCode) {
@@ -103,7 +217,12 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
         if ($newStatus !== '' && $newStatus !== $existingStatus) {
             $update['status'] = $newStatus;
         }
-        if ($newExternalWebsiteId !== '' && $newExternalWebsiteId !== $existingExternalWebsiteId) {
+        if ($newExternalWebsiteId !== '' && !Uuid::isValid($newExternalWebsiteId)) {
+            $this->logger->warning('syncSiteSettingsFromStatus: ignored invalid externalWebsiteId.', [
+                'siteIdentifier' => $site->getIdentifier(),
+                'externalWebsiteId' => $newExternalWebsiteId,
+            ]);
+        } elseif ($newExternalWebsiteId !== '' && $newExternalWebsiteId !== $existingExternalWebsiteId) {
             $update['externalWebsiteId'] = $newExternalWebsiteId;
         }
 
@@ -111,9 +230,8 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
             return;
         }
 
-        $existing = $this->siteSettingsFactory->loadLocalSettings($site->getIdentifier()) ?? [];
         try {
-            $this->siteSettingsService->writeSettings($site, array_merge($existing, $update));
+            $this->siteDataStorage->write($site, $update);
         } catch (SiteConfigurationWriteException $e) {
             $this->logger->warning(
                 'syncSiteSettingsFromStatus: writeSettings threw. Check file system permissions.',
@@ -130,6 +248,10 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
                 ['siteIdentifier' => $site->getIdentifier()]
             );
             return;
+        }
+
+        if (isset($update['trackingCode']) || isset($update['status'])) {
+            $this->trackingCodePageCache->flush($site);
         }
 
         $this->logger->info(
@@ -197,32 +319,16 @@ readonly class AnalyticsStatusService implements AnalyticsStatusServiceInterface
     }
 
     /**
-     * Reads and decrypts credentials from site settings.
+     * Reads and decrypts credentials from the site data.
      *
      * @return array{0: string, 1: string, 2: string}|null  [websiteId, instanceId, instanceSecret]
      */
     private function resolveCredentials(Site $site): ?array
     {
         $siteIdentifier = $site->getIdentifier();
-        $settings = $site->getSettings();
-        try {
-            $websiteId = $settings->get('websiteId', '');
-        } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-            $this->logger->warning('resolveCredentials: failed to read websiteId.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
-            $websiteId = '';
-        }
-        try {
-            $instanceId = $settings->get('instanceId', '');
-        } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-            $this->logger->warning('resolveCredentials: failed to read instanceId.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
-            $instanceId = '';
-        }
-        try {
-            $encryptedSecret = $settings->get('instanceSecret', '');
-        } catch (NotFoundExceptionInterface|ContainerExceptionInterface $e) {
-            $this->logger->warning('resolveCredentials: failed to read instanceSecret.', ['siteIdentifier' => $siteIdentifier, 'exception' => $e]);
-            $encryptedSecret = '';
-        }
+        $websiteId = $this->siteDataStorage->getString($site, 'websiteId');
+        $instanceId = $this->siteDataStorage->getString($site, 'instanceId');
+        $encryptedSecret = $this->siteDataStorage->getString($site, 'instanceSecret');
 
         if ($websiteId === '' || $instanceId === '' || $encryptedSecret === '') {
             return null;
