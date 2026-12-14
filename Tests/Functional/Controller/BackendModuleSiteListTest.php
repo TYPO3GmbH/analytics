@@ -13,8 +13,10 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\RequestInterface;
 use T3G\Analytics\Controller\BackendModuleController;
 use T3G\Analytics\Service\CipherService;
+use T3G\Analytics\Tests\Fixtures\TrackingCode;
 use T3G\Analytics\Tests\Functional\Bootstrap\FunctionalTestCase;
 use TYPO3\CMS\Backend\Routing\Route;
+use TYPO3\CMS\Core\Cache\Backend\NullBackend;
 use TYPO3\CMS\Core\Configuration\SiteWriter;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Http\NormalizedParams;
@@ -57,6 +59,11 @@ final class BackendModuleSiteListTest extends FunctionalTestCase
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
             'encryptionKey' => 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+            'caching' => [
+                'cacheConfigurations' => [
+                    'core' => ['backend' => NullBackend::class],
+                ],
+            ],
         ],
     ];
 
@@ -127,6 +134,34 @@ final class BackendModuleSiteListTest extends FunctionalTestCase
             array_filter($texts, static fn (string $text): bool => str_starts_with($text, $today)),
             'Expected the update date "' . $today . '" in the site details, got: ' . implode(' | ', $texts),
         );
+    }
+
+    /** Tracking code */
+
+    #[Test]
+    public function siteListWarnsAboutATrackingCodeWithAnUnknownFormatAndOpensTheDetails(): void
+    {
+        $this->writeSite('site-active', 1, self::WEBSITE_ID_ACTIVE, ['trackingCode' => '<div>' . TrackingCode::LOADER . '</div>', 'status' => 'active']);
+        $this->setUpBackendUser(self::ADMIN);
+
+        $xpath = $this->renderSiteList();
+
+        self::assertSame('table-warning', $this->siteRowClass($xpath, 'site-active'));
+        self::assertFalse($this->isDetailsRowHidden($xpath, 'site-active'));
+        self::assertSame(1, $this->trackingCodeWarningCount($xpath, 'site-active'));
+    }
+
+    #[Test]
+    public function siteListShowsNoWarningForATrackingCodeWithTheKnownFormat(): void
+    {
+        $this->writeSite('site-active', 1, self::WEBSITE_ID_ACTIVE, ['trackingCode' => TrackingCode::HTML, 'status' => 'active']);
+        $this->setUpBackendUser(self::ADMIN);
+
+        $xpath = $this->renderSiteList();
+
+        self::assertSame('', $this->siteRowClass($xpath, 'site-active'));
+        self::assertTrue($this->isDetailsRowHidden($xpath, 'site-active'));
+        self::assertSame(0, $this->trackingCodeWarningCount($xpath, 'site-active'));
     }
 
     /** Credit warnings */
@@ -223,6 +258,11 @@ final class BackendModuleSiteListTest extends FunctionalTestCase
 
     /** Helpers */
 
+    private function trackingCodeWarningCount(\DOMXPath $xpath, string $siteIdentifier): int
+    {
+        return $xpath->query('//tr[@id="tx-analytics-site-details-' . $siteIdentifier . '"]//div[contains(@class, "tx-analytics-tracking-code-warning")]')->length;
+    }
+
     private function assertManagerActions(\DOMXPath $xpath): void
     {
         self::assertSame(
@@ -290,7 +330,10 @@ final class BackendModuleSiteListTest extends FunctionalTestCase
         return $xpath->query('//a[contains(@class, "btn") and contains(@href, "manage")]')->length;
     }
 
-    private function writeSite(string $identifier, int $rootPageId, ?string $websiteId): void
+    /**
+     * @param array<string, string> $siteData
+     */
+    private function writeSite(string $identifier, int $rootPageId, ?string $websiteId, array $siteData = []): void
     {
         $siteWriter = $this->get(SiteWriter::class);
         $siteWriter->write($identifier, [
@@ -306,7 +349,7 @@ final class BackendModuleSiteListTest extends FunctionalTestCase
                 'websiteId' => $websiteId,
                 'instanceId' => self::INSTANCE_ID,
                 'instanceSecret' => (new CipherService())->encrypt('test-instance-secret'),
-            ]);
+            ] + $siteData);
         }
     }
 

@@ -8,6 +8,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 use T3G\Analytics\Cache\TrackingCodePageCacheInterface;
 use T3G\Analytics\Service\SiteDataStorageInterface;
+use T3G\Analytics\Service\TrackingCodeScript;
 use TYPO3\CMS\Core\Cache\CacheDataCollectorInterface;
 use TYPO3\CMS\Core\Cache\CacheTag;
 use TYPO3\CMS\Core\Http\ApplicationType;
@@ -27,6 +28,7 @@ final readonly class TrackingCodeListener
         private SiteDataStorageInterface $siteDataStorage,
         private TrackingCodePageCacheInterface $pageCache,
         private LoggerInterface $logger,
+        private TrackingCodeScript $trackingCodeScript,
     ) {
     }
 
@@ -59,7 +61,7 @@ final readonly class TrackingCodeListener
             return;
         }
 
-        $script = $this->extractScript($trackingCode);
+        $script = $this->trackingCodeScript->extract($trackingCode);
         if ($script === null) {
             $this->logger->warning('The tracking code does not contain exactly one script element without attributes.', [
                 'siteIdentifier' => $site->getIdentifier(),
@@ -69,14 +71,5 @@ final readonly class TrackingCodeListener
 
         $cspOption = (new Typo3Version())->getMajorVersion() >= 14 ? 'csp' : 'useNonce';
         $event->getAssetCollector()->addInlineJavaScript(self::IDENTIFIER, $script, [], [$cspOption => true]);
-    }
-
-    private function extractScript(string $trackingCode): ?string
-    {
-        if (preg_match_all('#<script>(.*?)</script>#s', $trackingCode, $matches) !== 1) {
-            return null;
-        }
-        $script = $matches[1][0];
-        return trim($script) !== '' ? $script : null;
     }
 }
