@@ -6,6 +6,7 @@
     padding: .5rem .75rem;
     font-size: var(--typo3-font-size-small, 11px);
     line-height: 1.4;
+    white-space: pre-line;
     color: var(--typo3-component-color);
     background: var(--typo3-component-bg);
     border: 1px solid var(--typo3-component-border-color);

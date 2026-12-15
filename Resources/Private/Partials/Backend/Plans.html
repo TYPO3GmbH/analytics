@@ -4,6 +4,9 @@
              data-plans-url="{plansUrl}"
              data-collapsed="{f:if(condition: plansCollapsed, then: '1', else: '0')}"
              data-i18n-credits="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.plans.touchpointsPerMonth')}"
+             data-i18n-ga4-estimate="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.plans.ga4Estimate')}"
+             data-i18n-ga4-estimate-page-views="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.plans.ga4Estimate.pageViews')}"
+             data-i18n-ga4-estimate-visitors="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.plans.ga4Estimate.visitors')}"
              data-i18n-badge-trial="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:badge.trial')}"
              data-i18n-hide="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.plans.hide')}"
              data-i18n-show="{f:translate(key: 'LLL:EXT:analytics/Resources/Private/Language/locallang.xlf:label.plans.show')}"
@@ -38,6 +41,9 @@
                 <ul class="list-group list-group-flush tx-analytics-plan-features">
                     <li class="list-group-item" data-slot="credits">
                         <span class="tx-analytics-plan-icon tx-analytics-plan-icon--check">✓</span>
+                        <button type="button" class="tx-analytics-plan-estimate" data-slot="ga4-estimate">
+                            <span class="tx-analytics-plan-estimate-icon" aria-hidden="true"></span>
+                        </button>
                     </li>
                     <li class="list-group-item">
                         <span class="tx-analytics-plan-icon tx-analytics-plan-icon--check">✓</span>

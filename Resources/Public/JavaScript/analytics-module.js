@@ -2,6 +2,7 @@ import Notification from '@typo3/backend/notification.js';
 import ImmediateAction from '@typo3/backend/action-button/immediate-action.js';
 import Persistent from '@typo3/backend/storage/persistent.js';
 import Modal from '@typo3/backend/modal.js';
+import { initTooltips } from './widget-utils.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 
 const STORAGE_KEY = 'tx-analytics-notification';
@@ -165,6 +166,11 @@ async function initPlans() {
     if (!root) return;
 
     const creditsFormat = root.dataset.i18nCredits;
+    const estimateFormat = {
+        intro: root.dataset.i18nGa4Estimate,
+        pageViews: root.dataset.i18nGa4EstimatePageViews,
+        visitors: root.dataset.i18nGa4EstimateVisitors,
+    };
     const badgeTrialText = root.dataset.i18nBadgeTrial;
     const hideText = root.dataset.i18nHide;
     const showText = root.dataset.i18nShow;
@@ -176,7 +182,7 @@ async function initPlans() {
             document.getElementById('tx-analytics-plans-section')?.remove();
             return;
         }
-        renderPlans(root, plans, creditsFormat, badgeTrialText, contactEmail ?? 'support@typo3.com', showCustomPlan !== false, locale ?? 'en', hideText, showText);
+        renderPlans(root, plans, creditsFormat, estimateFormat, badgeTrialText, contactEmail ?? 'support@typo3.com', showCustomPlan !== false, locale ?? 'en', hideText, showText);
     } catch {
         document.getElementById('tx-analytics-plans-section')?.remove();
     }
@@ -186,13 +192,13 @@ function cloneTpl(id) {
     return document.getElementById(id).content.cloneNode(true);
 }
 
-function renderPlans(root, plans, creditsFormat, badgeTrialText, contactEmail, showCustomPlan, locale, hideText, showText) {
+function renderPlans(root, plans, creditsFormat, estimateFormat, badgeTrialText, contactEmail, showCustomPlan, locale, hideText, showText) {
     const header = cloneTpl('tpl-plans-header').firstElementChild;
 
     const grid = document.createElement('div');
     grid.className = 'card-container tx-analytics-plans-card-container';
     for (const plan of plans) {
-        grid.appendChild(buildPlanCard(plan, creditsFormat, badgeTrialText, locale));
+        grid.appendChild(buildPlanCard(plan, creditsFormat, estimateFormat, badgeTrialText, locale));
     }
     if (showCustomPlan) {
         grid.appendChild(buildCustomCard(contactEmail));
@@ -240,7 +246,7 @@ function renderPlans(root, plans, creditsFormat, badgeTrialText, contactEmail, s
     setCollapsed(root.dataset.collapsed === '1');
 }
 
-function buildPlanCard(plan, creditsFormat, badgeTrialText, locale) {
+function buildPlanCard(plan, creditsFormat, estimateFormat, badgeTrialText, locale) {
     const frag = cloneTpl('tpl-plan-card');
     const card = frag.firstElementChild;
 
@@ -271,7 +277,21 @@ function buildPlanCard(plan, creditsFormat, badgeTrialText, locale) {
     }
 
     const creditsLi = card.querySelector('[data-slot="credits"]');
-    creditsLi.append(document.createTextNode(' ' + fmt(creditsFormat, plan.touchpointsFormatted)));
+    const number = new Intl.NumberFormat(locale);
+    const credits = plan.touchpoints >= 0 ? number.format(plan.touchpoints) : plan.touchpointsFormatted;
+    const estimate = card.querySelector('[data-slot="ga4-estimate"]');
+    estimate.before(document.createTextNode(' ' + fmt(creditsFormat, credits)));
+    if (plan.ga4PageViews && plan.ga4Visitors) {
+        const text = [
+            estimateFormat.intro,
+            '• ' + fmt(estimateFormat.pageViews, number.format(plan.ga4PageViews)),
+            '• ' + fmt(estimateFormat.visitors, number.format(plan.ga4Visitors)),
+        ].join('\n');
+        estimate.dataset.txAnalyticsTooltip = text;
+        estimate.setAttribute('aria-label', text);
+    } else {
+        estimate.remove();
+    }
 
     const dashIcon = card.querySelector('[data-slot="dashboards-icon"]');
     if (plan.hasOwnDashboards) {
@@ -318,4 +338,5 @@ function fmt(str, ...args) {
     return String(str ?? '').replace(/%s/g, () => String(args[i++] ?? '')).replace(/%%/g, '%');
 }
 
+initTooltips();
 initPlans();
