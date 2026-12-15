@@ -1,10 +1,11 @@
 includes:
-    - phpstan-baseline.neon
+    - phpstan-baseline-version.php
     - %currentWorkingDirectory%/vendor/saschaegerer/phpstan-typo3/extension.neon
 
 parameters:
     level: 8
     treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: true
 
     paths:
         - %currentWorkingDirectory%/Classes/

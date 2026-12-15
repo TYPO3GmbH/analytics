@@ -68,7 +68,7 @@
       "phpstan analyze --configuration Build/phpstan.neon"
     ],
     "t3g:phpstan:create-baseline": [
-      "phpstan analyze --configuration Build/phpstan.neon --generate-baseline Build/phpstan-baseline.neon"
+      "phpstan analyze --configuration Build/phpstan.neon --generate-baseline \"$(php Build/phpstan-baseline-version.php)\""
     ],
     "t3g:test": "phpunit -c Build/phpunit.xml",
     "t3g:test:unit": "phpunit -c Build/phpunit.xml --testsuite unit",

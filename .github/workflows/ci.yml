@@ -9,8 +9,12 @@ on:
 
 jobs:
   lint:
-    name: Lint (PHP 8.4)
+    name: Lint (PHP 8.4, TYPO3 ${{ matrix.typo3-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        typo3-version: ['^13.4', '^14.0']
     steps:
       - uses: actions/checkout@v4
 
@@ -27,20 +31,21 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
+          key: ${{ runner.os }}-composer-lint-${{ matrix.typo3-version }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-lint-${{ matrix.typo3-version }}-
 
       - name: Pin TYPO3 version
         run: |
           composer require --no-update \
-            typo3/cms-core:^13.4 \
-            typo3/cms-backend:^13.4 \
-            typo3/cms-dashboard:^13.4
+            typo3/cms-core:${{ matrix.typo3-version }} \
+            typo3/cms-backend:${{ matrix.typo3-version }} \
+            typo3/cms-dashboard:${{ matrix.typo3-version }}
 
       - name: Install dependencies
         run: composer update --no-progress --no-interaction --ansi --with-all-dependencies
 
       - name: Coding standards
+        if: matrix.typo3-version == '^13.4'
         run: composer t3g:cgl
 
       - name: Static analysis
