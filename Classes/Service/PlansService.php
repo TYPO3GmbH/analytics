@@ -10,6 +10,11 @@ readonly class PlansService implements PlansServiceInterface
 {
     private const PLANS_WITH_OWN_DASHBOARDS = ['Advanced', 'Pro'];
 
+    // GA4 counts only visitors with consent. The analytics also count the visitors without consent: about 30 % more.
+    private const GA4_CONSENTLESS_FACTOR = 1.3;
+    private const CREDITS_PER_GA4_PAGE_VIEW = 2.5;
+    private const CREDITS_PER_GA4_VISITOR = 3.8;
+
     public function __construct(
         private FrontendInterface $cache,
         private AnalyticsApiClientInterface $apiClient,
@@ -21,7 +26,7 @@ readonly class PlansService implements PlansServiceInterface
         $cacheKey = 'plans_' . sha1($intpId);
 
         if ($this->cache->has($cacheKey)) {
-            /** @var list<array{name: string, displayName: string, touchpoints: int, touchpointsFormatted: string, isFree: bool, isTrial: bool, currency: string, monthlyPrice: float|null, yearlyPrice: float|null, monthlyEquiv: float|null, hasOwnDashboards: bool}> $cached */
+            /** @var list<array{name: string, displayName: string, touchpoints: int, touchpointsFormatted: string, ga4PageViews: int|null, ga4Visitors: int|null, isFree: bool, isTrial: bool, currency: string, monthlyPrice: float|null, yearlyPrice: float|null, monthlyEquiv: float|null, hasOwnDashboards: bool}> $cached */
             $cached = $this->cache->get($cacheKey);
             return $cached;
         }
@@ -40,7 +45,7 @@ readonly class PlansService implements PlansServiceInterface
 
     /**
      * @param list<array<string, mixed>> $packages
-     * @return list<array{name: string, displayName: string, touchpoints: int, touchpointsFormatted: string, isFree: bool, isTrial: bool, currency: string, monthlyPrice: float|null, yearlyPrice: float|null, monthlyEquiv: float|null, hasOwnDashboards: bool}>
+     * @return list<array{name: string, displayName: string, touchpoints: int, touchpointsFormatted: string, ga4PageViews: int|null, ga4Visitors: int|null, isFree: bool, isTrial: bool, currency: string, monthlyPrice: float|null, yearlyPrice: float|null, monthlyEquiv: float|null, hasOwnDashboards: bool}>
      */
     private function buildPlans(array $packages): array
     {
@@ -100,7 +105,7 @@ readonly class PlansService implements PlansServiceInterface
 
     /**
      * @param array{touchpoints: int, currency: string, monthlyPrice: float|null, yearlyPrice: float|null} $data
-     * @return array{name: string, displayName: string, touchpoints: int, touchpointsFormatted: string, isFree: bool, isTrial: bool, currency: string, monthlyPrice: float|null, yearlyPrice: float|null, monthlyEquiv: float|null, hasOwnDashboards: bool}
+     * @return array{name: string, displayName: string, touchpoints: int, touchpointsFormatted: string, ga4PageViews: int|null, ga4Visitors: int|null, isFree: bool, isTrial: bool, currency: string, monthlyPrice: float|null, yearlyPrice: float|null, monthlyEquiv: float|null, hasOwnDashboards: bool}
      */
     private function preparePlan(string $name, array $data): array
     {
@@ -112,6 +117,8 @@ readonly class PlansService implements PlansServiceInterface
             'displayName' => $name === 'unlimited_free_trial' ? 'Free Trial' : $name,
             'touchpoints' => $data['touchpoints'],
             'touchpointsFormatted' => $this->formatTouchpoints($data['touchpoints']),
+            'ga4PageViews' => $this->estimateGa4Volume($data['touchpoints'], self::CREDITS_PER_GA4_PAGE_VIEW),
+            'ga4Visitors' => $this->estimateGa4Volume($data['touchpoints'], self::CREDITS_PER_GA4_VISITOR),
             'isFree' => $monthlyPrice === null || $monthlyPrice <= 0.0,
             'isTrial' => $name === 'unlimited_free_trial',
             'currency' => $data['currency'],
@@ -120,6 +127,22 @@ readonly class PlansService implements PlansServiceInterface
             'monthlyEquiv' => $yearlyPrice !== null ? $yearlyPrice / 12 : null,
             'hasOwnDashboards' => in_array($name, self::PLANS_WITH_OWN_DASHBOARDS, true),
         ];
+    }
+
+    /**
+     * The monthly GA4 volume that the credits of a plan cover, rounded to two significant digits.
+     */
+    private function estimateGa4Volume(int $touchpoints, float $creditsPerUnit): ?int
+    {
+        if ($touchpoints <= 0) {
+            return null;
+        }
+        $volume = $touchpoints / (self::GA4_CONSENTLESS_FACTOR * $creditsPerUnit);
+        if ($volume < 1) {
+            return null;
+        }
+        $step = 10 ** max(0, (int)floor(log10($volume)) - 1);
+        return (int)(round($volume / $step) * $step);
     }
 
     private function formatTouchpoints(int $touchpoints): string

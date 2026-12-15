@@ -356,6 +356,23 @@ typo3-notification {
 .tx-analytics-plan-features .list-group-item:first-child { border-top: 0; padding-block-start: .5rem; }
 .tx-analytics-plan-features .list-group-item:last-child { border-bottom: 0; padding-block-end: .6rem; }
 
+.tx-analytics-plan-estimate {
+    display: inline-flex;
+    padding: 0;
+    color: var(--typo3-text-color-variant);
+    background: none;
+    border: 0;
+    cursor: help;
+}
+
+.tx-analytics-plan-estimate-icon {
+    width: .875rem;
+    height: .875rem;
+    background: currentColor;
+    mask: url("../Icons/PagePerformance/circle-info.svg") center / contain no-repeat;
+    -webkit-mask: url("../Icons/PagePerformance/circle-info.svg") center / contain no-repeat;
+}
+
 .tx-analytics-plan-features-item--muted {
     color: var(--typo3-text-color-variant);
 }

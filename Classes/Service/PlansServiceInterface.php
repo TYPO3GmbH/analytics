@@ -12,6 +12,8 @@ interface PlansServiceInterface
      *   displayName: string,
      *   touchpoints: int,
      *   touchpointsFormatted: string,
+     *   ga4PageViews: int|null,
+     *   ga4Visitors: int|null,
      *   isFree: bool,
      *   isTrial: bool,
      *   currency: string,

@@ -139,6 +139,42 @@ final class PlansServiceTest extends UnitTestCase
     }
 
     #[Test]
+    public function getPlansEstimatesTheGa4VolumeOfTheCredits(): void
+    {
+        $this->cache->method('has')->willReturn(false);
+        $this->apiClient->method('fetchPlans')->willReturn([
+            ['name' => 'Small', 'touchpoints' => 1000, 'price' => 1.99, 'currency' => 'EUR', 'period' => 'monthly'],
+            ['name' => 'Basic', 'touchpoints' => 25000, 'price' => 12.99, 'currency' => 'EUR', 'period' => 'monthly'],
+            ['name' => 'Pro', 'touchpoints' => 125000, 'price' => 39.99, 'currency' => 'EUR', 'period' => 'monthly'],
+        ]);
+
+        $result = $this->subject->getPlans(self::INTP_ID);
+        $byName = array_column($result, null, 'name');
+
+        // 1000 / (1.3 * 2.5) = 307.7 and 1000 / (1.3 * 3.8) = 202.4
+        self::assertSame(310, $byName['Small']['ga4PageViews']);
+        self::assertSame(200, $byName['Small']['ga4Visitors']);
+        self::assertSame(7700, $byName['Basic']['ga4PageViews']);
+        self::assertSame(5100, $byName['Basic']['ga4Visitors']);
+        self::assertSame(38000, $byName['Pro']['ga4PageViews']);
+        self::assertSame(25000, $byName['Pro']['ga4Visitors']);
+    }
+
+    #[Test]
+    public function getPlansEstimatesNoGa4VolumeForUnlimitedTouchpoints(): void
+    {
+        $this->cache->method('has')->willReturn(false);
+        $this->apiClient->method('fetchPlans')->willReturn([
+            ['name' => 'unlimited_free_trial', 'touchpoints' => -1, 'price' => 0.0, 'currency' => 'EUR', 'period' => 'monthly'],
+        ]);
+
+        $result = $this->subject->getPlans(self::INTP_ID);
+
+        self::assertNull($result[0]['ga4PageViews']);
+        self::assertNull($result[0]['ga4Visitors']);
+    }
+
+    #[Test]
     public function getPlansGrantsOwnDashboardsOnlyToAdvancedAndPro(): void
     {
         $this->cache->method('has')->willReturn(false);

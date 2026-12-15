@@ -275,6 +275,15 @@
             <trans-unit id="label.plans.touchpointsPerMonth" resname="label.plans.touchpointsPerMonth">
                 <source>%s credits / month</source>
             </trans-unit>
+            <trans-unit id="label.plans.ga4Estimate" resname="label.plans.ga4Estimate">
+                <source>In GA4, this equals about:</source>
+            </trans-unit>
+            <trans-unit id="label.plans.ga4Estimate.pageViews" resname="label.plans.ga4Estimate.pageViews">
+                <source>%s page views / month or</source>
+            </trans-unit>
+            <trans-unit id="label.plans.ga4Estimate.visitors" resname="label.plans.ga4Estimate.visitors">
+                <source>%s visitors / month</source>
+            </trans-unit>
             <trans-unit id="label.plans.apiAccess" resname="label.plans.apiAccess">
                 <source>API access</source>
             </trans-unit>
