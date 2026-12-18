@@ -50,14 +50,14 @@ final class DashboardLinkBuilderTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function buildReturnsTheMainDashboardLinkOfTheActiveSiteFilteredToTheHostOfAnAttachedSite(): void
+    public function buildReturnsTheDashboardLinkOfTheActiveSiteFilteredToTheHostOfAnAttachedSite(): void
     {
         $this->setUpBackendUser(self::EDITOR);
 
         $link = $this->subject()->build('site-attached', ['days' => 7, 'dashboardPath' => 'dashboard/pages']);
 
         self::assertSame(
-            ['siteIdentifier' => 'site-main', 'days' => '7', 'pageUrl' => '://site-attached.example.com', 'pageUrlMatch' => 'contains'],
+            ['siteIdentifier' => 'site-main', 'days' => '7', 'dashboardPath' => 'dashboard/pages', 'pageUrl' => '://site-attached.example.com', 'pageUrlMatch' => 'contains'],
             $this->linkParameters($link)
         );
     }

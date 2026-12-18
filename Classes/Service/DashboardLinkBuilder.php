@@ -21,7 +21,7 @@ readonly class DashboardLinkBuilder implements DashboardLinkBuilderInterface
     }
 
     /**
-     * A site attached to an active site has no dashboard of its own. The link opens the main dashboard
+     * A site attached to an active site has no dashboard of its own. The link opens the dashboard
      * of the active site, filtered to the host of the attached site. The dashboard accepts only one
      * filter value in the link, so a site with more than one host gets no link.
      */
@@ -40,7 +40,6 @@ readonly class DashboardLinkBuilder implements DashboardLinkBuilderInterface
         if ($activeSite === null || count($pageUrlFilter) !== 1) {
             return '';
         }
-        unset($parameters['dashboardPath']);
         return $this->buildDashboardUri($activeSite, [...$parameters, 'pageUrl' => $pageUrlFilter[0], 'pageUrlMatch' => 'contains']);
     }
 
