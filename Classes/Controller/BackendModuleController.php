@@ -44,7 +44,7 @@ final readonly class BackendModuleController
      * Sub-paths that may be appended to the dashboard iframe URL via the
      * `dashboardPath` request parameter. Anything else is ignored.
      */
-    private const ALLOWED_DASHBOARD_PATHS = ['', 'dashboard/pages', 'traffic/share'];
+    private const ALLOWED_DASHBOARD_PATHS = ['', 'dashboard/pages', 'traffic/share', 'devices', 'visitors/locations'];
 
     public function __construct(
         private ModuleTemplateFactory $moduleTemplateFactory,
