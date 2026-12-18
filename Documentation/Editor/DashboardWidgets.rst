@@ -68,10 +68,10 @@ The :guilabel:`Show in Analytics` link of a widget works like this:
 
 -   For an active site, the link opens the dashboard of this site. The widget
     shows the link only when you have access to the root page of the site.
--   For an attached site, the link opens the main dashboard of the active
-    site. The dashboard shows only the data of the domain of the attached
-    site. The widget shows the link only when you have access to the root
-    page of the active site.
+-   For an attached site, the link opens the dashboard of the active site on
+    the same dashboard page as for the active site. The dashboard shows only
+    the data of the domain of the attached site. The widget shows the link
+    only when you have access to the root page of the active site.
 -   For an attached site with languages on other domains, the widget shows
     no link. The link can filter the dashboard by one domain only.
 -   The filter of the link applies to this visit only. The dashboard removes

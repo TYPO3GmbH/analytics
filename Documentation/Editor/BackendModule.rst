@@ -292,8 +292,8 @@ of the analytics of the active site:
 -   The site menu in the module header does not show the attached site.
 -   The dashboard widgets show the attached site. A widget shows only the data
     of the pages on the domains of the selected site. For an attached site with
-    one domain, :guilabel:`Show in Analytics` opens the main dashboard of the
-    active site with a filter for this domain. See
+    one domain, :guilabel:`Show in Analytics` opens the same dashboard page
+    as for the active site, with a filter for this domain. See
     :ref:`widgets-shared-analytics`.
 -   The page performance bar shows the data of each page of the attached site.
     :guilabel:`Show in Analytics` opens the dashboard of the active site.

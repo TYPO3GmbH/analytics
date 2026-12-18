@@ -1564,7 +1564,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function dashboardLinkOfAnAttachedSiteOpensTheMainDashboardOfTheActiveSiteFilteredToItsHost(): void
+    public function dashboardLinkOfAnAttachedSiteOpensTheDashboardPathOfTheActiveSiteFilteredToItsHost(): void
     {
         $this->setUpBackendUser(self::MANAGER);
         $link = $this->get(DashboardLinkBuilderInterface::class)->build('site-attached', ['days' => 7, 'dashboardPath' => 'dashboard/pages']);
@@ -1572,7 +1572,7 @@ class BackendModuleSiteAttachTest extends FunctionalTestCase
 
         $dashboardUrl = $this->renderDashboardUrl($query);
 
-        self::assertStringStartsWith('https://dashboard.example.com/?intpc_token=test-token&', $dashboardUrl);
+        self::assertStringStartsWith('https://dashboard.example.com/dashboard/pages?intpc_token=test-token&', $dashboardUrl);
         self::assertStringEndsWith(
             '&mainDashboardPageUrl=' . rawurlencode('://site-attached.example.com') . '&mainDashboardPageUrlMatch=contains&allWidgets=true&resetFilters=true',
             $dashboardUrl
