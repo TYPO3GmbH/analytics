@@ -10,6 +10,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Yaml\Yaml;
@@ -231,6 +232,53 @@ final class BackendModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString(
             'var iframeOrigin = ' . json_encode('https://app.example.com:8443') . ';',
             (string)$response->getBody()
+        );
+    }
+
+    public static function dashboardPathDataProvider(): \Generator
+    {
+        yield 'pages' => ['dashboard/pages'];
+        yield 'traffic share' => ['traffic/share'];
+        yield 'devices' => ['devices'];
+        yield 'visitor locations' => ['visitors/locations'];
+    }
+
+    #[Test]
+    #[DataProvider('dashboardPathDataProvider')]
+    public function dashboardActionOpensAnAllowedDashboardPath(string $dashboardPath): void
+    {
+        $response = $this->renderDashboardWithPath($dashboardPath);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString(htmlspecialchars('https://app.example.com/' . $dashboardPath . '?token=jwt', ENT_QUOTES), (string)$response->getBody());
+    }
+
+    public static function unknownDashboardPathDataProvider(): \Generator
+    {
+        yield 'unknown path' => ['settings'];
+        yield 'path traversal' => ['../settings'];
+        yield 'other host' => ['//evil.example.com'];
+    }
+
+    #[Test]
+    #[DataProvider('unknownDashboardPathDataProvider')]
+    public function dashboardActionOpensTheMainDashboardForAnUnknownPath(string $dashboardPath): void
+    {
+        $response = $this->renderDashboardWithPath($dashboardPath);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString(htmlspecialchars('https://app.example.com/dashboard?token=jwt', ENT_QUOTES), (string)$response->getBody());
+    }
+
+    private function renderDashboardWithPath(string $dashboardPath): ResponseInterface
+    {
+        $this->mockHandler->append(new Response(200, [], json_encode(['dashboardUrl' => 'https://app.example.com/dashboard?token=jwt'], JSON_THROW_ON_ERROR)));
+        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder->method('getSiteByIdentifier')->willReturn($this->buildRegisteredSiteMock('main', AnalyticsIds::WEBSITE_ID, AnalyticsIds::INSTANCE_ID));
+
+        return $this->buildController($siteFinder)->dashboardAction(
+            $this->buildModuleRequest('GET', '/module/site/analytics/dashboard')
+                ->withQueryParams(['siteIdentifier' => 'main', 'dashboardPath' => $dashboardPath])
         );
     }
 

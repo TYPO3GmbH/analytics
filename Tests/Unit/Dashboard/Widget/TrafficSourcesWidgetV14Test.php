@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace T3G\Analytics\Tests\Unit\Dashboard\Widget;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Http\Message\ServerRequestInterface;
@@ -90,7 +91,7 @@ final class TrafficSourcesWidgetV14Test extends UnitTestCase
         $this->viewFactory->method('create')->willReturn($this->view);
     }
 
-    private function makeWidget(): TrafficSourcesWidgetV14
+    private function makeWidget(string $section = 'sources'): TrafficSourcesWidgetV14
     {
         return new TrafficSourcesWidgetV14(
             $this->configuration,
@@ -99,6 +100,7 @@ final class TrafficSourcesWidgetV14Test extends UnitTestCase
             $this->formatter,
             $this->dashboardLinkBuilder,
             $this->viewFactory,
+            $section,
         );
     }
 
@@ -249,5 +251,26 @@ final class TrafficSourcesWidgetV14Test extends UnitTestCase
         )));
 
         self::assertStringContainsString('Demo Site', $result->label ?? '');
+    }
+
+    public static function sectionDashboardPathDataProvider(): \Generator
+    {
+        yield 'sources' => ['sources', 'traffic/share'];
+        yield 'devices' => ['devices', 'devices'];
+        yield 'browser' => ['browser', 'devices'];
+        yield 'countries' => ['countries', 'visitors/locations'];
+    }
+
+    #[Test]
+    #[DataProvider('sectionDashboardPathDataProvider')]
+    public function renderWidgetLinksEachSectionToItsDashboardPath(string $section, string $expectedPath): void
+    {
+        $this->siteProvider->method('siteOptions')->willReturn(['demo' => 'Demo Site']);
+        $this->dashboardLinkBuilder = $this->createMock(DashboardLinkBuilderInterface::class);
+        $this->dashboardLinkBuilder->expects(self::once())->method('build')
+            ->with('demo', ['days' => 7, 'dashboardPath' => $expectedPath])
+            ->willReturn('');
+
+        $this->makeWidget($section)->renderWidget($this->makeContext($this->makeSettings()));
     }
 }
